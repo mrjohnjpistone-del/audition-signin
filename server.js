@@ -327,7 +327,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (method === 'PUT') {
-        const text = await readText(req, 4 * 1024 * 1024);
+        const text = await readText(req, 16 * 1024 * 1024);
         try { JSON.parse(text); } catch (e) { return sendJson(res, 400, { error: 'That is not valid JSON.' }); }
         try {
           fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -342,6 +342,41 @@ const server = http.createServer(async (req, res) => {
       }
 
       return sendJson(res, 405, { error: 'Use GET or PUT.' });
+    }
+
+    // ── MIRROR FILE STORE (binary photos, key-gated) ────────────────────────
+    // The Rialto inventory app (free plan, no disk) keeps item photos here so
+    // they survive its restarts. One file per name; JPEG/PNG/WebP only, ≤ 4 MB.
+    if (p.startsWith('/api/file/')) {
+      const name = p.slice('/api/file/'.length).replace(/[^a-z0-9_-]/gi, '').slice(0, 80);
+      const provided = req.headers['x-staff-key'] || url.searchParams.get('key') || '';
+      if (!BLOB_KEY || !name || provided !== BLOB_KEY)
+        return sendJson(res, 401, { error: 'Invalid key.' });
+      const dir = path.join(DATA_DIR, 'files');
+      const file = path.join(dir, name);
+      if (method === 'GET') {
+        let buf;
+        try { buf = fs.readFileSync(file); } catch (e) { return sendJson(res, 404, { error: 'No such file.' }); }
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
+        return res.end(buf);
+      }
+      if (method === 'PUT') {
+        const buf = await new Promise((resolve, reject) => {
+          const chunks = []; let size = 0;
+          req.on('data', (c) => { size += c.length; if (size > 4 * 1024 * 1024) { reject(new Error('too large')); req.destroy(); return; } chunks.push(c); });
+          req.on('end', () => resolve(Buffer.concat(chunks)));
+          req.on('error', reject);
+        });
+        const isImg = buf.length > 8 && ((buf[0] === 0xff && buf[1] === 0xd8) || (buf[0] === 0x89 && buf[1] === 0x50) || buf.slice(8, 12).toString() === 'WEBP');
+        if (!isImg) return sendJson(res, 400, { error: 'Images only.' });
+        try {
+          fs.mkdirSync(dir, { recursive: true });
+          fs.writeFileSync(file + '.tmp', buf); fs.renameSync(file + '.tmp', file);
+        } catch (e) { console.error('file write failed:', e.message); return sendJson(res, 500, { error: 'Could not store it.' }); }
+        return sendJson(res, 200, { ok: true, bytes: buf.length });
+      }
+      if (method === 'DELETE') { try { fs.unlinkSync(file); } catch (e) { /* already gone */ } return sendJson(res, 200, { ok: true }); }
+      return sendJson(res, 405, { error: 'Use GET, PUT or DELETE.' });
     }
 
     // ── STAFF API (all require the key) ─────────────────────────────────────
