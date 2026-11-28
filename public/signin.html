@@ -146,25 +146,17 @@
 const $ = (s,r=document)=>r.querySelector(s);
 const app = $("#app");
 
-// Characters in Aaron Sorkin's stage play "A Few Good Men"
-const ROLES = [
-  "Lt. j.g. Daniel Kaffee",
-  "Lt. Cdr. JoAnne Galloway",
-  "Lt. Sam Weinberg",
-  "Lance Cpl. Harold Dawson",
-  "Pfc. Louden Downey",
-  "Col. Nathan Jessep",
-  "Lt. Jonathan Kendrick",
-  "Capt. Matthew Markinson",
-  "Lt. Jack Ross",
-  "Capt. Isaac Whitaker",
-  "Capt. Julius Alexander Randolph (Judge)",
-  "Cdr. Walter Stone",
-  "Cpl. Jeffrey Howard",
-  "Pfc. William Santiago",
-  "Ensemble — M.P. / Sailor / Marine",
-  "Open to any role",
-];
+// Shows and roles come from season.json via /api/public (DATA.season).
+function roleOptionsHtml(){
+  const sz = (DATA && DATA.season) || { productions:[], any_role:"Open to any role" };
+  let html = "";
+  for(const p of sz.productions){
+    html += `<optgroup label="${esc(p.name)}">` +
+      p.roles.map(r=>{ const v = r+" — "+p.short; return `<option value="${esc(v)}">${esc(r)}</option>`; }).join("") +
+      `</optgroup>`;
+  }
+  return html + `<option value="${esc(sz.any_role)}">${esc(sz.any_role)}</option>`;
+}
 
 // Behind-the-scenes roles for the "if not cast" multi-select (requirement B)
 const CREW = [
@@ -238,16 +230,8 @@ function renderForm(){
         <label class="field"><span class="lab">Preferred role <span class="req">*</span></span>
           <select name="role" id="role" required>
             <option value="" disabled selected>Select a role…</option>
-            ${ROLES.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}
+            ${roleOptionsHtml()}
           </select></label>
-        <label class="field"><span class="lab">Do you have any military experience? <span class="req">*</span></span>
-          <select name="military" id="military" required>
-            <option value="" disabled selected>Select one…</option>
-            <option value="No">No</option>
-            <option value="Yes">Yes</option>
-          </select></label>
-        <label class="field" id="militaryDetailWrap" hidden><span class="lab">If yes, please explain</span>
-          <textarea name="military_detail" id="military_detail" maxlength="800" placeholder="Branch, years of service, role, relevant experience…"></textarea></label>
 
         <div class="section-label">Your experience</div>
         <label class="field"><span class="lab">Are you willing to be in the ensemble? <span class="req">*</span></span>
@@ -382,7 +366,6 @@ async function submit(e){
   if(!body.name){ msg.innerHTML=`<div class="msg err">Please enter your name.</div>`; return; }
   if(!body.email && !body.phone){ msg.innerHTML=`<div class="msg err">Please add an email or phone number.</div>`; return; }
   if(!body.role){ msg.innerHTML=`<div class="msg err">Please choose a preferred role.</div>`; return; }
-  if(!body.military){ msg.innerHTML=`<div class="msg err">Please answer the military experience question.</div>`; return; }
   if(!body.ensemble){ msg.innerHTML=`<div class="msg err">Please tell us whether you're willing to be in the ensemble.</div>`; return; }
   if(!noConf && !weekdays.length && !conflictDates.length && !body.conflict_notes){
     msg.innerHTML=`<div class="msg err">Please list any rehearsal conflicts — or check "I have no known conflicts."</div>`; return; }

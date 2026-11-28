@@ -166,12 +166,14 @@ let STATE = null, timer = null;
 
 // These mirror the /signin form (public/signin.html) so the staff editor offers
 // the same choices. Keep them in sync if the sign-in options ever change.
-const ROLES = [
-  "Lt. j.g. Daniel Kaffee","Lt. Cdr. JoAnne Galloway","Lt. Sam Weinberg","Lance Cpl. Harold Dawson",
-  "Pfc. Louden Downey","Col. Nathan Jessep","Lt. Jonathan Kendrick","Capt. Matthew Markinson",
-  "Lt. Jack Ross","Capt. Isaac Whitaker","Capt. Julius Alexander Randolph (Judge)","Cdr. Walter Stone",
-  "Cpl. Jeffrey Howard","Pfc. William Santiago","Ensemble — M.P. / Sailor / Marine","Open to any role",
-];
+// Flat role list built from season.json (sent with the roster as STATE.season).
+let ROLES = [];
+function buildRoles(){
+  const sz = (STATE && STATE.season) || { productions:[], any_role:"Open to any role" };
+  ROLES = [];
+  for(const p of sz.productions) for(const r of p.roles) ROLES.push(r+" — "+p.short);
+  ROLES.push(sz.any_role);
+}
 const CREW = [
   "Wherever I'm needed","Set construction","Set painting / scenic art","Stage crew / running crew",
   "Props","Lighting","Sound","Costumes / wardrobe","Hair & makeup","Usher / front of house",
@@ -239,6 +241,7 @@ function renderGate(err){
 async function refresh(){
   const data = await api("/api/staff/roster");
   STATE = data;
+  buildRoles();
   renderRoster();
 }
 function renderRoster(){
@@ -267,6 +270,7 @@ function renderRoster(){
             <div class="who">
               <div class="name">${esc(g.name)}</div>
               ${contacts.length?`<div class="contact">${contacts.join(" · ")}</div>`:`<div class="contact" style="color:var(--err)">no contact info</div>`}
+              ${g.shows&&g.shows.length?`<div class="role"><b>Productions:</b> ${g.shows.map(esc).join(" · ")}</div>`:""}
               ${g.role?`<div class="role"><b>Reading for:</b> ${esc(g.role)}</div>`:""}
               ${g.military?`<div class="role"><b>Military experience:</b> ${esc(g.military)}${g.military==="Yes"&&g.military_detail?` — ${esc(g.military_detail)}`:""}</div>`:""}
               ${g.notes?`<div class="rnotes">“${esc(g.notes)}”</div>`:""}
@@ -398,11 +402,11 @@ async function removeSlot(id){
   catch(e){ toast(e.message); }
 }
 function exportCsv(){
-  const rows = [["Day","Time","Duration (min)","Status","Name","Email","Phone","Role","Military experience","Military details","Notes","Signed up"]];
+  const rows = [["Day","Time","Duration (min)","Status","Name","Email","Phone","Productions","Role","Military experience","Military details","Notes","Signed up"]];
   for(const s of (STATE.slots||[])){
     const g = s.signup;
     rows.push([ fmtDay(s.slot_local), fmtTime(s.slot_local), s.duration_min, g?"Booked":"Open",
-      g?g.name:"", g&&g.email||"", g&&g.phone||"", g&&g.role||"", g&&g.military||"", g&&g.military_detail||"", g&&g.notes||"", g?g.created_at:"" ]);
+      g?g.name:"", g&&g.email||"", g&&g.phone||"", g&&g.shows?g.shows.join("; "):"", g&&g.role||"", g&&g.military||"", g&&g.military_detail||"", g&&g.notes||"", g?g.created_at:"" ]);
   }
   const csv = rows.map(r=>r.map(c=>{ const v=String(c==null?"":c); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(",")).join("\r\n");
   const blob = new Blob([csv],{type:"text/csv;charset=utf-8"});
@@ -490,7 +494,7 @@ function modalEditRow(slotId){
       <select id="p_role">${roleCustom}${roleOpts}${g.role?"":`<option value="" selected>—</option>`}</select></label>
     <div class="grid2">
       <label class="field"><span class="lab">Military experience</span>
-        <select id="p_mil"><option value="No"${g.military==="No"?" selected":""}>No</option><option value="Yes"${g.military==="Yes"?" selected":""}>Yes</option></select></label>
+        <select id="p_mil"><option value=""${g.military?"":" selected"}>—</option><option value="No"${g.military==="No"?" selected":""}>No</option><option value="Yes"${g.military==="Yes"?" selected":""}>Yes</option></select></label>
       <label class="field"><span class="lab">Military details</span><input id="p_mild" maxlength="800" value="${esc(g.military_detail||"")}"></label>
     </div>
     <label class="field"><span class="lab">Notes</span><textarea id="p_notes" maxlength="800">${esc(g.notes||"")}</textarea></label>` : "";
@@ -583,7 +587,7 @@ function modalEditCheckin(id){
           <option value="Only role"${c.ensemble==="Only role"?" selected":""}>Only a named role</option>
         </select></label>
       <label class="field"><span class="lab">Military experience</span>
-        <select id="c_mil"><option value="No"${c.military==="No"?" selected":""}>No</option><option value="Yes"${c.military==="Yes"?" selected":""}>Yes</option></select></label>
+        <select id="c_mil"><option value=""${c.military?"":" selected"}>—</option><option value="No"${c.military==="No"?" selected":""}>No</option><option value="Yes"${c.military==="Yes"?" selected":""}>Yes</option></select></label>
     </div>
     <label class="field"><span class="lab">Military details</span><input id="c_mild" maxlength="800" value="${esc(c.military_detail||"")}"></label>
 

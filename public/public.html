@@ -54,6 +54,9 @@
   label.field{display:block; margin-bottom:16px}
   label.field .lab{display:block; font-size:13px; font-weight:600; margin-bottom:6px}
   label.field .req{color:var(--wine)}
+  .chk{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border:1px solid var(--line); border-radius:10px; cursor:pointer; font-size:15px; line-height:1.35}
+  .chk input{margin-top:3px; width:18px; height:18px; flex:none}
+  .chk .when{color:var(--ink-soft); font-weight:400}
   input,textarea,select{width:100%; font:inherit; color:inherit; background:var(--panel-2);
     border:1.5px solid var(--line); border-radius:10px; padding:13px 14px; -webkit-appearance:none; appearance:none}
   select{
@@ -108,7 +111,7 @@
   </header>
   <div class="rule"></div>
   <div id="app"><div class="card"><div class="empty">Loading…</div></div></div>
-  <div class="foot">Times are the venue's local time. Trouble signing up? Contact the casting team directly.</div>
+  <div class="foot">Auditions are by appointment only. Times are the venue's local time. Trouble signing up? Contact the casting team directly.</div>
 </div>
 
 <script>
@@ -116,25 +119,21 @@
 const $ = (s,r=document)=>r.querySelector(s);
 const app = $("#app");
 
-// Characters in Aaron Sorkin's stage play "A Few Good Men"
-const ROLES = [
-  "Lt. j.g. Daniel Kaffee",
-  "Lt. Cdr. JoAnne Galloway",
-  "Lt. Sam Weinberg",
-  "Lance Cpl. Harold Dawson",
-  "Pfc. Louden Downey",
-  "Col. Nathan Jessep",
-  "Lt. Jonathan Kendrick",
-  "Capt. Matthew Markinson",
-  "Lt. Jack Ross",
-  "Capt. Isaac Whitaker",
-  "Capt. Julius Alexander Randolph (Judge)",
-  "Cdr. Walter Stone",
-  "Cpl. Jeffrey Howard",
-  "Pfc. William Santiago",
-  "Ensemble — M.P. / Sailor / Marine",
-  "Open to any role",
-];
+// Shows and roles come from season.json via /api/public (DATA.season).
+function season(){ return (DATA && DATA.season) || { productions:[], any_role:"Open to any role" }; }
+function roleOptionsHtml(){
+  const sz = season();
+  let html = "";
+  for(const p of sz.productions){
+    html += `<optgroup label="${esc(p.name)}">` +
+      p.roles.map(r=>{ const v = r+" — "+p.short; return `<option value="${esc(v)}">${esc(r)}</option>`; }).join("") +
+      `</optgroup>`;
+  }
+  return html + `<option value="${esc(sz.any_role)}">${esc(sz.any_role)}</option>`;
+}
+function showChecksHtml(){
+  return season().productions.map(p=>`<label class="chk"><input type="checkbox" name="shows" value="${esc(p.name)}"> <span><b>${esc(p.name)}</b>${p.when?` <span class="when">· ${esc(p.when)}</span>`:""}</span></label>`).join("");
+}
 
 let DATA = null, refreshTimer = null, submitting = false, mode = "form";
 
@@ -214,32 +213,19 @@ function renderForm(){
             <input name="phone" type="tel" autocomplete="tel" maxlength="40" inputmode="tel"></label>
         </div>
         <div class="contact-hint">Add at least one — email or phone — so we can reach you.</div>
+        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which production(s) are you auditioning for? <span class="req" style="color:var(--wine)">*</span></span>
+          ${showChecksHtml()}</div>
         <label class="field"><span class="lab">Preferred role <span class="req">*</span></span>
           <select name="role" id="role" required>
             <option value="" disabled selected>Select a role…</option>
-            ${ROLES.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}
+            ${roleOptionsHtml()}
           </select></label>
-        <label class="field"><span class="lab">Do you have any military experience? <span class="req">*</span></span>
-          <select name="military" id="military" required>
-            <option value="" disabled selected>Select one…</option>
-            <option value="No">No</option>
-            <option value="Yes">Yes</option>
-          </select></label>
-        <label class="field" id="militaryDetailWrap" hidden><span class="lab">If yes, please explain</span>
-          <textarea name="military_detail" id="military_detail" maxlength="800" placeholder="Branch, years of service, role, relevant experience…"></textarea></label>
         <label class="field"><span class="lab">Anything we should know? <span style="color:var(--ink-soft);font-weight:400">(optional)</span></span>
           <textarea name="notes" maxlength="800" placeholder="Conflicts, experience, questions…"></textarea></label>
         <button class="btn btn-primary" type="submit" id="submit" ${open?"":"disabled"}>${open?"Confirm my audition":"All times are booked"}</button>
       </form>
     </div>`;
   $("#f").addEventListener("submit", submit);
-  const mil = $("#military");
-  if(mil) mil.addEventListener("change", ()=>{
-    const wrap = $("#militaryDetailWrap");
-    const show = mil.value === "Yes";
-    wrap.hidden = !show;
-    if(!show) $("#military_detail").value = "";
-  });
 }
 
 async function submit(e){
@@ -248,13 +234,13 @@ async function submit(e){
   const fd = new FormData(e.target);
   const body = { slot_id:fd.get("slot_id")||"", name:(fd.get("name")||"").trim(), email:(fd.get("email")||"").trim(),
     phone:(fd.get("phone")||"").trim(), role:(fd.get("role")||"").trim(),
-    military:(fd.get("military")||"").trim(), military_detail:(fd.get("military_detail")||"").trim(),
-    notes:(fd.get("notes")||"").trim() };
+    shows:fd.getAll("shows"), notes:(fd.get("notes")||"").trim() };
   const msg = $("#formmsg"); msg.innerHTML="";
   if(!body.slot_id){ msg.innerHTML=`<div class="msg err">Please choose an audition time.</div>`; return; }
   if(!body.name){ msg.innerHTML=`<div class="msg err">Please enter your name.</div>`; return; }
   if(!body.email && !body.phone){ msg.innerHTML=`<div class="msg err">Please add an email or phone number.</div>`; return; }
-  if(!body.military){ msg.innerHTML=`<div class="msg err">Please answer the military experience question.</div>`; return; }
+  if(season().productions.length && !body.shows.length){ msg.innerHTML=`<div class="msg err">Please pick at least one production.</div>`; return; }
+  if(!body.role){ msg.innerHTML=`<div class="msg err">Please choose a preferred role.</div>`; return; }
   submitting=true;
   const btn = $("#submit"); btn.disabled=true; btn.innerHTML=`<span class="spin"></span>Confirming…`;
   try{
@@ -269,9 +255,7 @@ async function submit(e){
         // restore their typed details
         const f=$("#f"); if(f){ f.name.value=body.name; f.email.value=body.email; f.phone.value=body.phone;
           if(body.role) f.role.value=body.role; f.notes.value=body.notes;
-          if(body.military){ f.military.value=body.military;
-            const wrap=$("#militaryDetailWrap"); wrap.hidden = body.military!=="Yes";
-            if(body.military==="Yes") $("#military_detail").value=body.military_detail; } }
+          document.querySelectorAll("input[name='shows']").forEach(c=>{ c.checked = body.shows.includes(c.value); }); }
         return;
       }
       msg.innerHTML=`<div class="msg err">${esc(j.error||"Something went wrong. Please try again.")}</div>`;
@@ -296,6 +280,7 @@ function ticket(body,j){
       <div style="color:var(--ink-soft)">Your audition is confirmed.</div>
       <div class="big">${esc(fmtDay(local))}<br>${esc(fmtTime(local))}</div>
       <div class="who">${esc(body.name)}${j.duration_min?` · ${j.duration_min} min`:""}</div>
+      ${body.shows&&body.shows.length?`<div style="margin-top:6px;color:var(--ink-soft)">${body.shows.map(esc).join(" · ")}</div>`:""}
       ${body.role?`<div><span class="role">Reading for: ${esc(body.role)}</span></div>`:""}
       <div class="lead-hint" style="margin:16px 0 0">Please arrive a few minutes early. Take a screenshot of this for your records.</div>
       <button class="btn btn-ghost" id="again" style="margin-top:16px">Sign someone else up</button>
