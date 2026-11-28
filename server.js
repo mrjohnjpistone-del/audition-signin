@@ -107,6 +107,12 @@ function load() {
   }
 }
 let store = load();
+// STAFF_KEY_RESET (set in Render > Environment) replaces the saved staff key on startup.
+// Use it when nobody remembers the current key. Remove it afterwards if you want the
+// "Change key" button on the staff page to stick across restarts.
+if (process.env.STAFF_KEY_RESET && process.env.STAFF_KEY_RESET.length >= 6) {
+  store.settings.staff_key = process.env.STAFF_KEY_RESET;
+}
 let writeChain = Promise.resolve();
 function save() {
   const snapshot = JSON.stringify(store);
