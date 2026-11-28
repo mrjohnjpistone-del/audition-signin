@@ -43,6 +43,23 @@ const BLOB_KEY    = process.env.BLOB_KEY || '';
 // (Render runs in UTC — a naive new Date() would flip a day early each evening).
 const VENUE_TZ    = process.env.VENUE_TZ || 'America/Chicago';
 
+// ── Season config: shows + roles live in season.json (one place for every page) ──
+function loadSeason() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'season.json'), 'utf8'));
+    const productions = (Array.isArray(raw.productions) ? raw.productions : []).map((x) => ({
+      name: String(x.name || ''), short: String(x.short || x.name || ''), when: String(x.when || ''),
+      roles: Array.isArray(x.roles) ? x.roles.map(String) : [],
+    })).filter((x) => x.name);
+    return { productions, any_role: String(raw.any_role || 'Open to any role') };
+  } catch (e) {
+    console.error('season.json could not be read:', e.message);
+    return { productions: [], any_role: 'Open to any role' };
+  }
+}
+const SEASON = loadSeason();
+const SHOW_NAMES = SEASON.productions.map((x) => x.name);
+
 // ── Storage: one JSON file, atomic writes, serialized so writes never interleave ──
 // Build back-to-back slots for one day: local wall-clock 'YYYY-MM-DDTHH:MM' strings.
 function genSlots(date, startMin, endMin, dur) {
@@ -60,15 +77,15 @@ function genSlots(date, startMin, endMin, dur) {
 function freshStore() {
   return {
     settings: {
-      title: 'A Few Good Men — Auditions',
-      subtitle: 'Rialto Community Art Center',
-      location: 'Rialto Community Art Center · 215 E. Broadway Street, Morrilton, AR',
-      notes: 'Actors are encouraged to prepare a two-minute dramatic monologue, but a prepared monologue is not required. Auditions will also include cold readings from the script.',
+      title: '2027 Rialto Season Auditions',
+      subtitle: 'Rialto Community Arts Center',
+      location: 'Rialto Community Arts Center · 215 E. Broadway Street, Morrilton, AR',
+      notes: 'Auditions are by appointment only. Pick a time below. Auditions will include cold readings from the scripts.',
       staff_key: DEFAULT_KEY,
     },
-    // Tuesday, August 4, 2026 · 6:00–9:00 PM · 10-minute slots (18 total)
-    slots: genSlots('2026-08-04', 18 * 60, 21 * 60, 10),
-    signups: [], // { id, slot_id, name, email, phone, role, military, military_detail, notes, created_at }
+    // Saturday, December 12, 2026 · 1:00–5:00 PM · 10-minute slots (24 total)
+    slots: genSlots('2026-12-12', 13 * 60, 17 * 60, 10),
+    signups: [], // { id, slot_id, name, email, phone, shows[], role, military, military_detail, notes, created_at }
     // Walk-in audition sign-ins (the /signin form). One record per person who auditions.
     // { id, name, email, phone, role, military, military_detail, ensemble, stage_experience,
     //   training, conflict_none, conflict_weekdays[], conflict_dates[], conflict_notes,
@@ -236,6 +253,7 @@ const server = http.createServer(async (req, res) => {
       const e = store.settings;
       return sendJson(res, 200, {
         event: { title: e.title, subtitle: e.subtitle, location: e.location, notes: e.notes },
+        season: SEASON,
         slots,
       });
     }
@@ -248,10 +266,11 @@ const server = http.createServer(async (req, res) => {
             phone = s(b.phone, 40), role = s(b.role, 160), notes = s(b.notes, 800);
       let military = s(b.military, 10); military = military === 'Yes' ? 'Yes' : military === 'No' ? 'No' : '';
       const military_detail = military === 'Yes' ? s(b.military_detail, 800) : '';
+      const shows = pickList(b.shows, SHOW_NAMES, 120);
       if (!name) return sendJson(res, 400, { error: 'Please enter your name.' });
       if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone so staff can reach you.' });
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return sendJson(res, 400, { error: 'That email address looks off — please check it.' });
-      if (!military) return sendJson(res, 400, { error: 'Please answer the military experience question.' });
+      if (SHOW_NAMES.length && !shows.length) return sendJson(res, 400, { error: 'Please pick at least one production.' });
       const slot = store.slots.find((x) => x.id === slot_id);
       if (!slot) return sendJson(res, 404, { error: 'That timeslot no longer exists.' });
       if (isPastSlot(slot.slot_local))
@@ -259,7 +278,7 @@ const server = http.createServer(async (req, res) => {
       // Single-threaded Node: this check-then-insert is atomic (no await between them).
       if (isTaken(slot_id)) return sendJson(res, 409, { error: 'Sorry — someone just claimed that slot. Please pick another.' });
       store.signups.push({ id: uuid(), slot_id, name, email: email || null, phone: phone || null,
-        role: role || null, military, military_detail: military_detail || null,
+        shows, role: role || null, military, military_detail: military_detail || null,
         notes: notes || null, created_at: new Date().toISOString() });
       save();
       return sendJson(res, 200, { ok: true, slot_local: slot.slot_local, duration_min: slot.duration_min });
@@ -291,7 +310,6 @@ const server = http.createServer(async (req, res) => {
       if (!name) return sendJson(res, 400, { error: 'Please enter your name.' });
       if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone so staff can reach you.' });
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return sendJson(res, 400, { error: 'That email address looks off — please check it.' });
-      if (!military) return sendJson(res, 400, { error: 'Please answer the military experience question.' });
 
       store.checkins.push({
         id: uuid(), name, email: email || null, phone: phone || null, role: role || null,
@@ -389,7 +407,7 @@ const server = http.createServer(async (req, res) => {
         const slots = store.slots.slice().sort(byLocal).map((sl) => {
           const g = store.signups.find((x) => x.slot_id === sl.id);
           return { id: sl.id, slot_local: sl.slot_local, duration_min: sl.duration_min,
-            signup: g ? { id: g.id, name: g.name, email: g.email, phone: g.phone, role: g.role,
+            signup: g ? { id: g.id, name: g.name, email: g.email, phone: g.phone, shows: g.shows || [], role: g.role,
               military: g.military || null, military_detail: g.military_detail || null, notes: g.notes, created_at: g.created_at } : null };
         });
         const checkins = store.checkins.slice()
@@ -407,7 +425,7 @@ const server = http.createServer(async (req, res) => {
         const e = store.settings;
         return sendJson(res, 200, {
           event: { title: e.title, subtitle: e.subtitle, location: e.location, notes: e.notes },
-          slots, checkins,
+          season: SEASON, slots, checkins,
           counts: { total: slots.length, booked: slots.filter((x) => x.signup).length, checkins: checkins.length },
         });
       }
@@ -519,7 +537,7 @@ const server = http.createServer(async (req, res) => {
         if (!name) return sendJson(res, 400, { error: 'Please enter a name.' });
         if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone.' });
         if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return sendJson(res, 400, { error: 'That email address looks off — please check it.' });
-        if (!military) return sendJson(res, 400, { error: 'Please answer the military experience question.' });
+          if (b.shows !== undefined) g.shows = pickList(b.shows, SHOW_NAMES, 120);
         Object.assign(g, { name, email: email || null, phone: phone || null, role: role || null,
           military, military_detail: military_detail || null, notes: notes || null });
         save();
@@ -567,8 +585,7 @@ const server = http.createServer(async (req, res) => {
         if (!name) return sendJson(res, 400, { error: 'Please enter a name.' });
         if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone.' });
         if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return sendJson(res, 400, { error: 'That email address looks off — please check it.' });
-        if (!military) return sendJson(res, 400, { error: 'Please answer the military experience question.' });
-        Object.assign(c, {
+          Object.assign(c, {
           name, email: email || null, phone: phone || null, role: role || null,
           military, military_detail: military_detail || null,
           ensemble: ensemble || null, stage_experience: stage_experience || null, training: training || null,

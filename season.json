@@ -1,0 +1,47 @@
+{
+  "_note": "The 2027 Rialto season. The sign-up form, the walk-in sign-in form and the staff page all read their show and role lists from this one file. Edit it here and every page updates on the next deploy.",
+  "productions": [
+    {
+      "name": "Romeo & Juliet: Star-Cross'd",
+      "short": "Romeo & Juliet",
+      "when": "March 2027",
+      "roles": [
+        "Romeo", "Juliet", "The Nurse", "Friar Lawrence", "Lord Capulet", "Lady Capulet",
+        "Mercutio", "Benvolio", "Tybalt", "Paris", "Prince Escalus", "Lord Montague",
+        "Lady Montague", "Balthasar", "Sampson", "Gregory", "Chorus", "Friar John",
+        "The Apothecary", "Ensemble (servants, watch, citizens, maskers)"
+      ]
+    },
+    {
+      "name": "Peter Pan",
+      "short": "Peter Pan",
+      "when": "June 2027",
+      "roles": [
+        "Peter Pan", "Wendy Darling", "John Darling", "Michael Darling", "Mrs. Darling",
+        "Mr. Darling / Captain Hook", "Smee", "Tinker Bell", "Tiger Lily", "Nana", "Liza",
+        "Pirates (Starkey, Cecco, Jukes, Noodler and crew)",
+        "Lost Boys (Tootles, Nibs, Slightly, Curly, the Twins)",
+        "Ensemble (crocodile, mermaids, fairies)"
+      ]
+    },
+    {
+      "name": "Misery",
+      "short": "Misery",
+      "when": "October 2027",
+      "roles": ["Paul Sheldon", "Annie Wilkes", "Buster (Sheriff)"]
+    },
+    {
+      "name": "It's a Wonderful Life: A Live Radio Play",
+      "short": "It's a Wonderful Life",
+      "when": "December 2027",
+      "roles": [
+        "Jake Laurents (George Bailey)",
+        "Sally Applewhite (Mary Hatch Bailey)",
+        "Freddie Filmore (Announcer, Clarence)",
+        "Harry \"Jazzbo\" Heywood (Mr. Potter and others)",
+        "Lana Sherwood (Violet Bick and others)"
+      ]
+    }
+  ],
+  "any_role": "Open to any role"
+}
