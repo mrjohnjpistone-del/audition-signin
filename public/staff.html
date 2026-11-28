@@ -69,6 +69,15 @@
   .btn.danger{color:var(--err); border-color:color-mix(in srgb,var(--err) 40%,var(--line))}
   .btn.small{padding:6px 10px; font-size:13px}
   .daygroup+.daygroup{margin-top:8px}
+  details.past{margin-top:16px}
+  .qb{border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px}
+  .qb .grid2{margin-bottom:6px}
+  .qb .qrow{display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+  .qb .qrow label{display:flex; gap:6px; align-items:center; font-size:14px}
+  details.past>summary{cursor:pointer; font-family:var(--serif); font-size:17px; font-weight:700; color:var(--ink-soft); padding:12px 4px; list-style:none}
+  details.past>summary::-webkit-details-marker{display:none}
+  details.past>summary::before{content:"▸ "}
+  details.past[open]>summary::before{content:"▾ "}
   .dayhdr{font-family:var(--serif); font-size:16px; font-weight:700; color:var(--gold-ink); margin:18px 0 8px; display:flex; align-items:center; gap:10px}
   .dayhdr .count{font-family:var(--sans); font-size:12px; font-weight:600; color:var(--ink-soft)}
   .row{display:flex; align-items:center; gap:14px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; margin-bottom:8px; background:var(--panel)}
@@ -77,6 +86,8 @@
   .row .time .d{font-size:11px; color:var(--ink-soft)}
   .row .who{flex:1 1 auto; min-width:0}
   .row .name{font-weight:700; font-size:16px}
+  .row .name a{color:inherit; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px}
+  a.btn{text-decoration:none; display:inline-block}
   .row .contact{font-size:13px; color:var(--ink-soft); margin-top:2px; word-break:break-word}
   .row .contact a{color:var(--gold-ink); text-decoration:none}
   .row .role{font-size:13px; color:var(--ink); margin-top:3px}
@@ -203,6 +214,17 @@ function conflictText(g){
   return parts.length?parts.join("<br>"):`<span style="color:var(--ink-soft)">—</span>`;
 }
 
+// Email links open the staff member's own email program, pre-filled with the
+// event title as the subject and the current "Audition updates" text as the body.
+function mailHref(to, bccList){
+  const e = (STATE && STATE.event) || {};
+  const subj = (e.title||"Auditions") + " — Update";
+  const body = (e.updates ? e.updates + "\n\n" : "") + "— " + (e.title||"Auditions");
+  const q = [];
+  if(bccList && bccList.length) q.push("bcc="+encodeURIComponent(bccList.join(",")));
+  q.push("subject="+encodeURIComponent(subj), "body="+encodeURIComponent(body));
+  return "mailto:"+encodeURIComponent(to||"")+"?"+q.join("&");
+}
 async function api(path, opts={}){
   opts.headers = Object.assign({"x-staff-key":KEY}, opts.headers||{});
   if(opts.body && typeof opts.body!=="string"){ opts.headers["Content-Type"]="application/json"; opts.body=JSON.stringify(opts.body); }
@@ -247,16 +269,31 @@ async function refresh(){
 function renderRoster(){
   const ev = STATE.event||{}, slots = STATE.slots||[], c = STATE.counts||{total:0,booked:0};
   const checkins = STATE.checkins||[];
-  const open = c.total - c.booked;
   const days = []; const byDay = {};
   for(const s of slots){ const k=dayKey(s.slot_local); if(!byDay[k]){byDay[k]=[]; days.push(k);} byDay[k].push(s); }
+  // Upcoming audition days show first; past days (earlier rounds, e.g. A Few Good Men)
+  // stay saved and viewable in a closed "Past auditions" drawer under them.
+  const today = new Date(); const todayKey = today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0")+"-"+String(today.getDate()).padStart(2,"0");
+  const upDays = days.filter(k=>k>=todayKey).sort().reverse(); // newest date at the top
+  const pastDays = days.filter(k=>k<todayKey).sort().reverse();
+  const upSlots = upDays.flatMap(k=>byDay[k]);
+  const upBooked = upSlots.filter(s=>s.signup).length;
+  const open = upSlots.length - upBooked;
+  const upEmails = [...new Set(upSlots.filter(s=>s.signup&&s.signup.email).map(s=>s.signup.email))];
+  // Walk-in sign-ins belong to a past round if made within a week after (or before) the latest past audition day.
+  const ciCutoff = pastDays.length ? (()=>{ const d=new Date(pastDays[0]+"T00:00:00"); d.setDate(d.getDate()+8);
+    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); })() : "";
+  const isPastCi = (g)=> ciCutoff && String(g.created_at||"").slice(0,10) < ciCutoff;
 
   let body = "";
   if(!slots.length){
     body = `<div class="card"><div class="empty"><div style="font-weight:600;margin-bottom:4px">No timeslots yet</div>Use “Add slots” to post audition times, then share the sign-up link.</div></div>`;
   } else {
     body = `<div class="card">`;
-    for(const k of days){
+    if(!upDays.length) body += `<div class="empty"><div style="font-weight:600;margin-bottom:4px">No upcoming audition times</div>Use “Add slots” to post the next round.</div>`;
+    const orderedDays = upDays.concat(pastDays);
+    for(const k of orderedDays){
+      if(k===pastDays[0]) body += `<details class="past"><summary>Past auditions (${pastDays.length} day${pastDays.length!==1?"s":""}) — saved, tap to view</summary>`;
       const bcount = byDay[k].filter(s=>s.signup).length;
       body += `<div class="daygroup"><div class="dayhdr">${esc(fmtDay(k+"T00:00"))} <span class="count">${bcount}/${byDay[k].length} booked</span><button class="btn small" data-editday="${esc(k)}">✎ Change date</button></div>`;
       for(const s of byDay[k]){
@@ -268,10 +305,11 @@ function renderRoster(){
           body += `<div class="row">
             <div class="time"><div class="t">${esc(fmtTime(s.slot_local))}</div><div class="d">${s.duration_min} min</div></div>
             <div class="who">
-              <div class="name">${esc(g.name)}</div>
+              <div class="name">${g.email?`<a href="${esc(mailHref(g.email))}" title="Email ${esc(g.name)}">✉ ${esc(g.name)}</a>`:esc(g.name)}</div>
               ${contacts.length?`<div class="contact">${contacts.join(" · ")}</div>`:`<div class="contact" style="color:var(--err)">no contact info</div>`}
               ${g.shows&&g.shows.length?`<div class="role"><b>Productions:</b> ${g.shows.map(esc).join(" · ")}</div>`:""}
               ${g.role?`<div class="role"><b>Reading for:</b> ${esc(g.role)}</div>`:""}
+              ${(g.answers||[]).map(a=>`<div class="role"><b>${esc(a.q)}</b> ${esc(a.a)}</div>`).join("")}
               ${g.military?`<div class="role"><b>Military experience:</b> ${esc(g.military)}${g.military==="Yes"&&g.military_detail?` — ${esc(g.military_detail)}`:""}</div>`:""}
               ${g.notes?`<div class="rnotes">“${esc(g.notes)}”</div>`:""}
             </div>
@@ -289,6 +327,7 @@ function renderRoster(){
       }
       body += `</div>`;
     }
+    if(pastDays.length) body += `</details>`;
     body += `</div>`;
   }
 
@@ -304,7 +343,7 @@ function renderRoster(){
   if(!checkins.length){
     ciBody += `<div class="card"><div class="empty"><div style="font-weight:600;margin-bottom:4px">No sign-ins yet</div>As people fill out the sign-in form, they'll appear here live.</div></div>`;
   } else {
-    ciBody += `<div class="cards">` + checkins.map(g=>{
+    const ciCard = (g)=>{
       const contacts = [];
       if(g.email) contacts.push(`<a href="mailto:${esc(g.email)}">${esc(g.email)}</a>`);
       if(g.phone) contacts.push(`<a href="tel:${esc(g.phone)}">${esc(g.phone)}</a>`);
@@ -335,7 +374,11 @@ function renderRoster(){
         ${g.notes?`<div class="ci-notes">“${esc(g.notes)}”</div>`:""}
         <div class="ci-when">Signed in ${esc(fmtStamp(g.created_at))}</div>
       </div>`;
-    }).join("") + `</div>`;
+    };
+    const curCi = checkins.filter(g=>!isPastCi(g)), oldCi = checkins.filter(isPastCi);
+    ciBody += curCi.length ? `<div class="cards">${curCi.map(ciCard).join("")}</div>`
+      : `<div class="card"><div class="empty">No sign-ins for the current auditions yet. They'll appear here live.</div></div>`;
+    if(oldCi.length) ciBody += `<details class="past"><summary>Past sign-ins (${oldCi.length}) — saved, tap to view</summary><div class="cards">${oldCi.map(ciCard).join("")}</div></details>`;
   }
   body += ciBody;
 
@@ -349,8 +392,8 @@ function renderRoster(){
       <div class="sub">${ev.subtitle?esc(ev.subtitle)+" · ":""}${ev.location?"📍 "+esc(ev.location):"No location set"}</div></div>
     </div>
     <div class="tiles">
-      <div class="tile"><div class="n">${c.total}</div><div class="l">Total slots</div></div>
-      <div class="tile booked"><div class="n">${c.booked}</div><div class="l">Booked</div></div>
+      <div class="tile"><div class="n">${upSlots.length}</div><div class="l">Upcoming slots</div></div>
+      <div class="tile booked"><div class="n">${upBooked}</div><div class="l">Booked</div></div>
       <div class="tile open"><div class="n">${open}</div><div class="l">Open</div></div>
     </div>
     <div class="toolbar">
@@ -359,6 +402,7 @@ function renderRoster(){
       <button class="btn" id="sharein">🎭 Copy sign-in link</button>
       <button class="btn" id="csv">⬇ Export CSV</button>
       <button class="btn" id="edit">✎ Edit event</button>
+      ${upEmails.length?`<a class="btn" id="mailall" href="${esc(mailHref("", upEmails))}">✉ Email everyone signed up (${upEmails.length})</a>`:""}
       <button class="btn" id="rekey">🔑 Change key</button>
     </div>
     ${body}`;
@@ -402,11 +446,12 @@ async function removeSlot(id){
   catch(e){ toast(e.message); }
 }
 function exportCsv(){
-  const rows = [["Day","Time","Duration (min)","Status","Name","Email","Phone","Productions","Role","Military experience","Military details","Notes","Signed up"]];
+  const rows = [["Day","Time","Duration (min)","Status","Name","Email","Phone","Productions","Role","Military experience","Military details","Extra questions","Notes","Signed up"]];
   for(const s of (STATE.slots||[])){
     const g = s.signup;
     rows.push([ fmtDay(s.slot_local), fmtTime(s.slot_local), s.duration_min, g?"Booked":"Open",
-      g?g.name:"", g&&g.email||"", g&&g.phone||"", g&&g.shows?g.shows.join("; "):"", g&&g.role||"", g&&g.military||"", g&&g.military_detail||"", g&&g.notes||"", g?g.created_at:"" ]);
+      g?g.name:"", g&&g.email||"", g&&g.phone||"", g&&g.shows?g.shows.join("; "):"", g&&g.role||"", g&&g.military||"", g&&g.military_detail||"",
+      g&&g.answers?g.answers.map(a=>a.q+": "+a.a).join(" | "):"", g&&g.notes||"", g?g.created_at:"" ]);
   }
   const csv = rows.map(r=>r.map(c=>{ const v=String(c==null?"":c); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(",")).join("\r\n");
   const blob = new Blob([csv],{type:"text/csv;charset=utf-8"});
@@ -654,15 +699,58 @@ function modalEdit(){
     <label class="field"><span class="lab">Subtitle / show</span><input id="e_sub" maxlength="200" value="${esc(e.subtitle||"")}"></label>
     <label class="field"><span class="lab">Location</span><input id="e_loc" maxlength="300" value="${esc(e.location||"")}"></label>
     <label class="field"><span class="lab">Note (arrival info, what to prepare…)</span><textarea id="e_notes" maxlength="1000">${esc(e.notes||"")}</textarea></label>
+    <div class="editsec">📣 Audition updates</div>
+    <p class="mhint">Shows in a highlighted box at the top of the sign-up page. Leave blank to hide it.</p>
+    <label class="field"><textarea id="e_updates" maxlength="2000" placeholder="Example: Please prepare a 2-minute monologue…">${esc(e.updates||"")}</textarea></label>
+    <div class="editsec">Sign-up questions</div>
+    <p class="mhint">Your own questions, shown on the sign-up form after "Preferred role." Answers appear on the roster and in the CSV.</p>
+    <div id="qlist"></div>
+    <button class="btn small" id="q_add" type="button">＋ Add question</button>
     <div class="modal-actions">
       <button class="btn" id="e_cancel">Cancel</button>
       <button class="btn primary" id="e_go">Save</button>
     </div>`);
+  let qs = JSON.parse(JSON.stringify(e.questions||[]));
+  const TYPES = [["short","Short answer"],["long","Long answer"],["yesno","Yes / No"],["choice","Pick one from a list"]];
+  function paintQs(){
+    $("#qlist").innerHTML = qs.map((q,i)=>`
+      <div class="qb">
+        <label class="field"><span class="lab">Question ${i+1}</span><input data-qi="${i}" data-k="label" maxlength="300" value="${esc(q.label||"")}"></label>
+        <div class="grid2">
+          <label class="field"><span class="lab">Answer type</span><select data-qi="${i}" data-k="type">${TYPES.map(([v,l])=>`<option value="${v}"${q.type===v?" selected":""}>${l}</option>`).join("")}</select></label>
+          <label class="field" ${q.type==="choice"?"":"hidden"}><span class="lab">Choices (comma separated)</span><input data-qi="${i}" data-k="options" value="${esc((q.options||[]).join(", "))}"></label>
+        </div>
+        <div class="qrow">
+          <label><input type="checkbox" data-qi="${i}" data-k="required"${q.required?" checked":""}> Required</label>
+          <span><button class="btn small" type="button" data-qup="${i}">↑</button> <button class="btn small danger" type="button" data-qdel="${i}">Remove</button></span>
+        </div>
+      </div>`).join("") || `<p class="mhint">No questions yet.</p>`;
+  }
+  function readQs(){
+    document.querySelectorAll("#qlist [data-qi]").forEach(el=>{
+      const q = qs[+el.dataset.qi], k = el.dataset.k;
+      if(k==="required") q.required = el.checked;
+      else if(k==="options") q.options = el.value.split(",").map(x=>x.trim()).filter(Boolean);
+      else q[k] = el.value;
+    });
+  }
+  paintQs();
+  $("#q_add").addEventListener("click", ()=>{ readQs(); qs.push({label:"",type:"short",options:[],required:false}); paintQs(); });
+  $("#qlist").addEventListener("change", (ev)=>{ if(ev.target.dataset.k==="type"){ readQs(); paintQs(); } });
+  $("#qlist").addEventListener("click", (ev)=>{
+    const d = ev.target.dataset;
+    if(d.qdel!==undefined){ readQs(); qs.splice(+d.qdel,1); paintQs(); }
+    if(d.qup!==undefined && +d.qup>0){ readQs(); const i=+d.qup; [qs[i-1],qs[i]]=[qs[i],qs[i-1]]; paintQs(); }
+  });
   $("#e_cancel").addEventListener("click", m.close);
   $("#e_go").addEventListener("click", async ()=>{
+    readQs();
+    const bad = qs.find(q=>q.label.trim() && q.type==="choice" && (q.options||[]).length<2);
+    if(bad){ $("#emsg").innerHTML=`<div class="msg err">"${esc(bad.label)}" needs at least two choices, separated by commas.</div>`; return; }
     try{
       await api("/api/staff/settings",{method:"POST",body:{
-        title:$("#e_title").value, subtitle:$("#e_sub").value, location:$("#e_loc").value, notes:$("#e_notes").value }});
+        title:$("#e_title").value, subtitle:$("#e_sub").value, location:$("#e_loc").value, notes:$("#e_notes").value,
+        updates:$("#e_updates").value, questions:qs.filter(q=>q.label.trim()) }});
       m.close(); toast("Event updated"); refresh();
     }catch(err){ $("#emsg").innerHTML=`<div class="msg err">${esc(err.message)}</div>`; }
   });

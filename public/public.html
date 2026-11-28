@@ -57,6 +57,10 @@
   .chk{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border:1px solid var(--line); border-radius:10px; cursor:pointer; font-size:15px; line-height:1.35}
   .chk input{margin-top:3px; width:18px; height:18px; flex:none}
   .chk .when{color:var(--ink-soft); font-weight:400}
+  .updates{background:#fff6dc; border:2px solid #d9b45a; border-radius:14px; padding:16px 18px; margin:0 0 16px; font-size:15px; line-height:1.5; white-space:pre-line}
+  .updates .uh{font-weight:700; font-size:16px; margin-bottom:6px; white-space:normal}
+  .yn{display:flex; gap:10px}
+  .yn label{flex:1}
   input,textarea,select{width:100%; font:inherit; color:inherit; background:var(--panel-2);
     border:1.5px solid var(--line); border-radius:10px; padding:13px 14px; -webkit-appearance:none; appearance:none}
   select{
@@ -131,6 +135,25 @@ function roleOptionsHtml(){
   }
   return html + `<option value="${esc(sz.any_role)}">${esc(sz.any_role)}</option>`;
 }
+function questions(){ return (DATA && DATA.event && DATA.event.questions) || []; }
+function questionsHtml(){
+  return questions().map(q=>{
+    const req = q.required ? ` <span class="req">*</span>` : ` <span style="color:var(--ink-soft);font-weight:400">(optional)</span>`;
+    const nm = "q_"+q.id;
+    let input;
+    if(q.type==="long") input = `<textarea name="${esc(nm)}" maxlength="1500"></textarea>`;
+    else if(q.type==="yesno") input = `<div class="yn"><label class="chk"><input type="radio" name="${esc(nm)}" value="Yes"> <span>Yes</span></label><label class="chk"><input type="radio" name="${esc(nm)}" value="No"> <span>No</span></label></div>`;
+    else if(q.type==="choice") input = `<select name="${esc(nm)}"><option value="" selected>Select one…</option>${q.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>`;
+    else input = `<input name="${esc(nm)}" maxlength="300">`;
+    return q.type==="yesno"
+      ? `<div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">${esc(q.label)}${req}</span>${input}</div>`
+      : `<label class="field"><span class="lab">${esc(q.label)}${req}</span>${input}</label>`;
+  }).join("");
+}
+function updatesHtml(){
+  const u = DATA && DATA.event && DATA.event.updates;
+  return u ? `<div class="updates"><div class="uh">📣 Audition updates</div>${esc(u)}</div>` : "";
+}
 function showChecksHtml(){
   return season().productions.map(p=>`<label class="chk"><input type="checkbox" name="shows" value="${esc(p.name)}"> <span><b>${esc(p.name)}</b>${p.when?` <span class="when">· ${esc(p.when)}</span>`:""}</span></label>`).join("");
 }
@@ -193,6 +216,7 @@ function renderForm(){
     return;
   }
   app.innerHTML = `
+    ${updatesHtml()}
     <div class="card">
       <div class="lead">Sign up for an audition</div>
       <div class="lead-hint">Pick a time and tell us who you are — that's it.</div>
@@ -220,6 +244,7 @@ function renderForm(){
             <option value="" disabled selected>Select a role…</option>
             ${roleOptionsHtml()}
           </select></label>
+        ${questionsHtml()}
         <label class="field"><span class="lab">Anything we should know? <span style="color:var(--ink-soft);font-weight:400">(optional)</span></span>
           <textarea name="notes" maxlength="800" placeholder="Conflicts, experience, questions…"></textarea></label>
         <button class="btn btn-primary" type="submit" id="submit" ${open?"":"disabled"}>${open?"Confirm my audition":"All times are booked"}</button>
@@ -234,13 +259,15 @@ async function submit(e){
   const fd = new FormData(e.target);
   const body = { slot_id:fd.get("slot_id")||"", name:(fd.get("name")||"").trim(), email:(fd.get("email")||"").trim(),
     phone:(fd.get("phone")||"").trim(), role:(fd.get("role")||"").trim(),
-    shows:fd.getAll("shows"), notes:(fd.get("notes")||"").trim() };
+    shows:fd.getAll("shows"), notes:(fd.get("notes")||"").trim(), answers:{} };
+  for(const q of questions()) body.answers[q.id] = (fd.get("q_"+q.id)||"").trim();
   const msg = $("#formmsg"); msg.innerHTML="";
   if(!body.slot_id){ msg.innerHTML=`<div class="msg err">Please choose an audition time.</div>`; return; }
   if(!body.name){ msg.innerHTML=`<div class="msg err">Please enter your name.</div>`; return; }
   if(!body.email && !body.phone){ msg.innerHTML=`<div class="msg err">Please add an email or phone number.</div>`; return; }
   if(season().productions.length && !body.shows.length){ msg.innerHTML=`<div class="msg err">Please pick at least one production.</div>`; return; }
   if(!body.role){ msg.innerHTML=`<div class="msg err">Please choose a preferred role.</div>`; return; }
+  for(const q of questions()) if(q.required && !body.answers[q.id]){ msg.innerHTML=`<div class="msg err">Please answer: ${esc(q.label)}</div>`; return; }
   submitting=true;
   const btn = $("#submit"); btn.disabled=true; btn.innerHTML=`<span class="spin"></span>Confirming…`;
   try{
@@ -255,7 +282,10 @@ async function submit(e){
         // restore their typed details
         const f=$("#f"); if(f){ f.name.value=body.name; f.email.value=body.email; f.phone.value=body.phone;
           if(body.role) f.role.value=body.role; f.notes.value=body.notes;
-          document.querySelectorAll("input[name='shows']").forEach(c=>{ c.checked = body.shows.includes(c.value); }); }
+          document.querySelectorAll("input[name='shows']").forEach(c=>{ c.checked = body.shows.includes(c.value); });
+          for(const q of questions()){ const v=body.answers[q.id]; if(!v) continue;
+            if(q.type==="yesno"){ const r=f.querySelector(`input[name="q_${q.id}"][value="${v}"]`); if(r) r.checked=true; }
+            else { const el=f.elements["q_"+q.id]; if(el) el.value=v; } } }
         return;
       }
       msg.innerHTML=`<div class="msg err">${esc(j.error||"Something went wrong. Please try again.")}</div>`;
