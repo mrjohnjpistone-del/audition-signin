@@ -98,6 +98,8 @@ function load() {
     const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     d.settings = Object.assign(freshStore().settings, d.settings || {});
     if (!d.settings.staff_key) d.settings.staff_key = DEFAULT_KEY;
+    if (!Array.isArray(d.settings.questions)) d.settings.questions = [];
+    if (typeof d.settings.updates !== 'string') d.settings.updates = '';
     d.slots = Array.isArray(d.slots) ? d.slots : [];
     d.signups = Array.isArray(d.signups) ? d.signups : [];
     d.checkins = Array.isArray(d.checkins) ? d.checkins : [];
@@ -213,6 +215,38 @@ function pickList(raw, allowed, maxLen) {
   }
   return out;
 }
+// Custom sign-up questions (built on the staff page under Edit event).
+const Q_TYPES = ['short', 'long', 'yesno', 'choice'];
+function cleanQuestions(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const q of raw.slice(0, 15)) {
+    if (!q || typeof q !== 'object') continue;
+    const label = s(q.label, 300);
+    if (!label) continue;
+    const type = Q_TYPES.includes(q.type) ? q.type : 'short';
+    const options = type === 'choice' ? pickList(q.options, null, 120).slice(0, 12) : [];
+    if (type === 'choice' && options.length < 2) continue;
+    const id = /^[a-z0-9-]{4,40}$/i.test(q.id || '') ? q.id : crypto.randomUUID().slice(0, 8);
+    out.push({ id, label, type, options, required: !!q.required });
+  }
+  return out;
+}
+// Check submitted answers against the current questions. Returns {answers} or {error}.
+// Answers are saved with the question text, so editing a question later never loses context.
+function readAnswers(raw) {
+  const qs = store.settings.questions || [];
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const answers = [];
+  for (const q of qs) {
+    let a = s(src[q.id], q.type === 'long' ? 1500 : 300);
+    if (q.type === 'yesno' && a && a !== 'Yes' && a !== 'No') a = '';
+    if (q.type === 'choice' && a && !q.options.includes(a)) a = '';
+    if (q.required && !a) return { error: `Please answer: ${q.label}` };
+    if (a) answers.push({ id: q.id, q: q.label, a });
+  }
+  return { answers };
+}
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
 // ── Static page serving ──────────────────────────────────────────────────────
@@ -258,7 +292,8 @@ const server = http.createServer(async (req, res) => {
         }));
       const e = store.settings;
       return sendJson(res, 200, {
-        event: { title: e.title, subtitle: e.subtitle, location: e.location, notes: e.notes },
+        event: { title: e.title, subtitle: e.subtitle, location: e.location, notes: e.notes,
+          updates: e.updates || '', questions: e.questions || [] },
         season: SEASON,
         slots,
       });
@@ -277,6 +312,8 @@ const server = http.createServer(async (req, res) => {
       if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone so staff can reach you.' });
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return sendJson(res, 400, { error: 'That email address looks off — please check it.' });
       if (SHOW_NAMES.length && !shows.length) return sendJson(res, 400, { error: 'Please pick at least one production.' });
+      const ans = readAnswers(b.answers);
+      if (ans.error) return sendJson(res, 400, { error: ans.error });
       const slot = store.slots.find((x) => x.id === slot_id);
       if (!slot) return sendJson(res, 404, { error: 'That timeslot no longer exists.' });
       if (isPastSlot(slot.slot_local))
@@ -284,7 +321,7 @@ const server = http.createServer(async (req, res) => {
       // Single-threaded Node: this check-then-insert is atomic (no await between them).
       if (isTaken(slot_id)) return sendJson(res, 409, { error: 'Sorry — someone just claimed that slot. Please pick another.' });
       store.signups.push({ id: uuid(), slot_id, name, email: email || null, phone: phone || null,
-        shows, role: role || null, military, military_detail: military_detail || null,
+        shows, answers: ans.answers, role: role || null, military, military_detail: military_detail || null,
         notes: notes || null, created_at: new Date().toISOString() });
       save();
       return sendJson(res, 200, { ok: true, slot_local: slot.slot_local, duration_min: slot.duration_min });
@@ -413,7 +450,7 @@ const server = http.createServer(async (req, res) => {
         const slots = store.slots.slice().sort(byLocal).map((sl) => {
           const g = store.signups.find((x) => x.slot_id === sl.id);
           return { id: sl.id, slot_local: sl.slot_local, duration_min: sl.duration_min,
-            signup: g ? { id: g.id, name: g.name, email: g.email, phone: g.phone, shows: g.shows || [], role: g.role,
+            signup: g ? { id: g.id, name: g.name, email: g.email, phone: g.phone, shows: g.shows || [], answers: g.answers || [], role: g.role,
               military: g.military || null, military_detail: g.military_detail || null, notes: g.notes, created_at: g.created_at } : null };
         });
         const checkins = store.checkins.slice()
@@ -430,7 +467,8 @@ const server = http.createServer(async (req, res) => {
           }));
         const e = store.settings;
         return sendJson(res, 200, {
-          event: { title: e.title, subtitle: e.subtitle, location: e.location, notes: e.notes },
+          event: { title: e.title, subtitle: e.subtitle, location: e.location, notes: e.notes,
+            updates: e.updates || '', questions: e.questions || [] },
           season: SEASON, slots, checkins,
           counts: { total: slots.length, booked: slots.filter((x) => x.signup).length, checkins: checkins.length },
         });
@@ -609,6 +647,8 @@ const server = http.createServer(async (req, res) => {
         store.settings.subtitle = s(b.subtitle, 200);
         store.settings.location = s(b.location, 300);
         store.settings.notes = s(b.notes, 1000);
+        if (b.updates !== undefined) store.settings.updates = s(b.updates, 2000);
+        if (b.questions !== undefined) store.settings.questions = cleanQuestions(b.questions);
         save();
         return sendJson(res, 200, { ok: true });
       }
