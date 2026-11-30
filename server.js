@@ -304,7 +304,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 429, { error: 'Too many sign-ups from this network. Please try again later.' });
       const b = await readBody(req);
       const slot_id = s(b.slot_id, 60), name = s(b.name, 120), email = s(b.email, 160),
-            phone = s(b.phone, 40), role = s(b.role, 160), notes = s(b.notes, 800);
+            phone = s(b.phone, 40), role = s(b.role, 1500), notes = s(b.notes, 800);
       let military = s(b.military, 10); military = military === 'Yes' ? 'Yes' : military === 'No' ? 'No' : '';
       const military_detail = military === 'Yes' ? s(b.military_detail, 800) : '';
       const shows = pickList(b.shows, SHOW_NAMES, 120);
@@ -333,7 +333,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 429, { error: 'Too many sign-ins from this network right now. Please wait a moment and try again.' });
       const b = await readBody(req);
       const name = s(b.name, 120), email = s(b.email, 160), phone = s(b.phone, 40),
-            role = s(b.role, 160), notes = s(b.notes, 800);
+            role = s(b.role, 1500), notes = s(b.notes, 800);
       let military = s(b.military, 10); military = military === 'Yes' ? 'Yes' : military === 'No' ? 'No' : '';
       const military_detail = military === 'Yes' ? s(b.military_detail, 800) : '';
       let ensemble = s(b.ensemble, 20);
@@ -349,13 +349,14 @@ const server = http.createServer(async (req, res) => {
       const emergency_name = s(b.emergency_name, 120);
       const emergency_phone = s(b.emergency_phone, 40);
       const mailing_list = b.mailing_list === true || b.mailing_list === 'true';
+      const shows = pickList(b.shows, SHOW_NAMES, 120);
 
       if (!name) return sendJson(res, 400, { error: 'Please enter your name.' });
       if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone so staff can reach you.' });
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return sendJson(res, 400, { error: 'That email address looks off — please check it.' });
 
       store.checkins.push({
-        id: uuid(), name, email: email || null, phone: phone || null, role: role || null,
+        id: uuid(), name, email: email || null, phone: phone || null, shows, role: role || null,
         military, military_detail: military_detail || null,
         ensemble: ensemble || null, stage_experience: stage_experience || null, training: training || null,
         conflict_none, conflict_weekdays, conflict_dates, conflict_notes: conflict_notes || null,
@@ -456,7 +457,7 @@ const server = http.createServer(async (req, res) => {
         const checkins = store.checkins.slice()
           .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0)) // newest first
           .map((c) => ({
-            id: c.id, name: c.name, email: c.email, phone: c.phone, role: c.role,
+            id: c.id, name: c.name, email: c.email, phone: c.phone, shows: c.shows || [], role: c.role,
             military: c.military || null, military_detail: c.military_detail || null,
             ensemble: c.ensemble || null, stage_experience: c.stage_experience || null, training: c.training || null,
             conflict_none: !!c.conflict_none, conflict_weekdays: c.conflict_weekdays || [],
@@ -573,7 +574,7 @@ const server = http.createServer(async (req, res) => {
         const name = pick('name', 120, g.name);
         const email = pick('email', 160, g.email);
         const phone = pick('phone', 40, g.phone);
-        const role = pick('role', 160, g.role);
+        const role = pick('role', 1500, g.role);
         const notes = pick('notes', 800, g.notes);
         let military = b.military !== undefined ? s(b.military, 10) : g.military;
         military = military === 'Yes' ? 'Yes' : military === 'No' ? 'No' : '';
@@ -607,7 +608,7 @@ const server = http.createServer(async (req, res) => {
         const name = pick('name', 120, c.name);
         const email = pick('email', 160, c.email);
         const phone = pick('phone', 40, c.phone);
-        const role = pick('role', 160, c.role);
+        const role = pick('role', 1500, c.role);
         const notes = pick('notes', 800, c.notes);
         let military = b.military !== undefined ? s(b.military, 10) : c.military;
         military = military === 'Yes' ? 'Yes' : military === 'No' ? 'No' : '';

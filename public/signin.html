@@ -157,6 +157,26 @@ function roleOptionsHtml(){
   }
   return html + `<option value="${esc(sz.any_role)}">${esc(sz.any_role)}</option>`;
 }
+function season(){ return (DATA && DATA.season) || { productions:[], any_role:"Open to any role" }; }
+function showChecksHtml(){
+  return season().productions.map(p=>`<label class="check full"><input type="checkbox" name="shows" value="${esc(p.name)}"> <span><b>${esc(p.name)}</b>${p.when?` <span class="optional">· ${esc(p.when)}</span>`:""}</span></label>`).join("");
+}
+// Character checkboxes for every production that is ticked. Keeps earlier ticks.
+function renderRoles(keep){
+  const box = $("#rolebox"); if(!box) return;
+  if(!keep) keep = Array.from(box.querySelectorAll("input[name='roles']:checked")).map(c=>c.value);
+  const sz = season();
+  const picked = Array.from(document.querySelectorAll("input[name='shows']:checked")).map(c=>c.value);
+  const prods = sz.productions.filter(p=>picked.includes(p.name));
+  const cb = v=>`<input type="checkbox" name="roles" value="${esc(v)}" ${keep.includes(v)?"checked":""}>`;
+  let h = (sz.productions.length && !prods.length) ? `<div class="section-hint">Tick a production above to see its characters.</div>` : "";
+  for(const p of prods){
+    h += `<span class="lab" style="display:block;font-size:13px;font-weight:700;margin:10px 0 6px">${esc(p.name)}</span><div class="checkgrid">` +
+      p.roles.map(r=>`<label class="check">${cb(r+" — "+p.short)} <span>${esc(r)}</span></label>`).join("") + `</div>`;
+  }
+  h += `<div class="checkgrid" style="margin-top:10px"><label class="check full">${cb(sz.any_role)} <span>${esc(sz.any_role)}</span></label></div>`;
+  box.innerHTML = h;
+}
 
 // Behind-the-scenes roles for the "if not cast" multi-select (requirement B)
 const CREW = [
@@ -227,11 +247,10 @@ function renderForm(){
             <input name="phone" type="tel" autocomplete="tel" maxlength="40" inputmode="tel"></label>
         </div>
         <div class="contact-hint">Add at least one — email or phone — so we can reach you.</div>
-        <label class="field"><span class="lab">Preferred role <span class="req">*</span></span>
-          <select name="role" id="role" required>
-            <option value="" disabled selected>Select a role…</option>
-            ${roleOptionsHtml()}
-          </select></label>
+        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which production(s) are you auditioning for? <span class="req">*</span> <span class="optional">— tick all that apply</span></span>
+          <div class="checkgrid">${showChecksHtml()}</div></div>
+        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which character(s) would you like to read for? <span class="req">*</span> <span class="optional">— tick all that apply</span></span>
+          <div id="rolebox"></div></div>
 
         <div class="section-label">Your experience</div>
         <label class="field"><span class="lab">Are you willing to be in the ensemble? <span class="req">*</span></span>
@@ -294,6 +313,8 @@ function renderForm(){
     if(!show) $("#military_detail").value = "";
   });
   wireAvailability();
+  document.querySelectorAll("input[name='shows']").forEach(c=>c.addEventListener("change",()=>renderRoles()));
+  renderRoles([]);
 }
 
 // ── Rehearsal-availability controls (requirement A) ──────────────────────────
@@ -352,7 +373,8 @@ async function submit(e){
   const weekdays = Array.from(document.querySelectorAll("input[name='wk']:checked")).map(c=>c.value);
   const crew = Array.from(document.querySelectorAll("input[name='crew']:checked")).map(c=>c.value);
   const body = { name:(fd.get("name")||"").trim(), email:(fd.get("email")||"").trim(),
-    phone:(fd.get("phone")||"").trim(), role:(fd.get("role")||"").trim(),
+    phone:(fd.get("phone")||"").trim(), roles:fd.getAll("roles"), role:fd.getAll("roles").join("; "),
+    shows:fd.getAll("shows"),
     military:(fd.get("military")||"").trim(), military_detail:(fd.get("military_detail")||"").trim(),
     ensemble:(fd.get("ensemble")||"").trim(),
     stage_experience:(fd.get("stage_experience")||"").trim(), training:(fd.get("training")||"").trim(),
@@ -365,7 +387,8 @@ async function submit(e){
   const msg = $("#formmsg"); msg.innerHTML="";
   if(!body.name){ msg.innerHTML=`<div class="msg err">Please enter your name.</div>`; return; }
   if(!body.email && !body.phone){ msg.innerHTML=`<div class="msg err">Please add an email or phone number.</div>`; return; }
-  if(!body.role){ msg.innerHTML=`<div class="msg err">Please choose a preferred role.</div>`; return; }
+  if(season().productions.length && !body.shows.length){ msg.innerHTML=`<div class="msg err">Please pick at least one production.</div>`; return; }
+  if(!body.role){ msg.innerHTML=`<div class="msg err">Please tick at least one character (or "${esc(season().any_role)}").</div>`; return; }
   if(!body.ensemble){ msg.innerHTML=`<div class="msg err">Please tell us whether you're willing to be in the ensemble.</div>`; return; }
   if(!noConf && !weekdays.length && !conflictDates.length && !body.conflict_notes){
     msg.innerHTML=`<div class="msg err">Please list any rehearsal conflicts — or check "I have no known conflicts."</div>`; return; }
@@ -395,7 +418,7 @@ function ticket(body,j){
       <div class="stamp">✓</div>
       <h2>You're signed in</h2>
       <div class="big">${esc(body.name)}</div>
-      ${body.role?`<div><span class="role">Reading for: ${esc(body.role)}</span></div>`:""}
+      ${body.roles&&body.roles.length?`<div><span class="role">Reading for: ${body.roles.map(esc).join(" · ")}</span></div>`:""}
       <div class="lead-hint" style="margin:18px 0 0">Thanks! Have a seat — the casting team has your information. Break a leg!</div>
       <button class="btn btn-primary" id="again" style="margin-top:18px">Sign in the next person</button>
     </div>`;

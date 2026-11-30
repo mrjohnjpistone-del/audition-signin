@@ -55,13 +55,19 @@
   label.field .lab{display:block; font-size:13px; font-weight:600; margin-bottom:6px}
   label.field .req{color:var(--wine)}
   .chk{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; margin-bottom:8px; border:1px solid var(--line); border-radius:10px; cursor:pointer; font-size:15px; line-height:1.35}
-  .chk input{margin-top:3px; width:18px; height:18px; flex:none}
+  .chk input{margin-top:1px; width:20px; height:20px; flex:none; accent-color:var(--wine); -webkit-appearance:auto; appearance:auto; cursor:pointer}
+  .chk:has(input:checked){border-color:var(--gold); background:color-mix(in srgb,var(--gold) 12%,var(--panel-2))}
   .chk .when{color:var(--ink-soft); font-weight:400}
+  .opt{color:var(--ink-soft); font-weight:400}
+  .rgh{font-weight:700; font-size:14px; margin:12px 0 6px; color:var(--gold-ink)}
+  .rgrid{display:grid; grid-template-columns:1fr 1fr; gap:0 8px}
+  @media (max-width:440px){ .rgrid{grid-template-columns:1fr} }
+  .rhint{color:var(--ink-soft); font-size:14px; font-style:italic; margin-bottom:8px}
   .updates{background:#fff6dc; border:2px solid #d9b45a; border-radius:14px; padding:16px 18px; margin:0 0 16px; font-size:15px; line-height:1.5; white-space:pre-line}
   .updates .uh{font-weight:700; font-size:16px; margin-bottom:6px; white-space:normal}
   .yn{display:flex; gap:10px}
   .yn label{flex:1}
-  input,textarea,select{width:100%; font:inherit; color:inherit; background:var(--panel-2);
+  input:not([type=checkbox]):not([type=radio]),textarea,select{width:100%; font:inherit; color:inherit; background:var(--panel-2);
     border:1.5px solid var(--line); border-radius:10px; padding:13px 14px; -webkit-appearance:none; appearance:none}
   select{
     background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237a5410' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
@@ -157,6 +163,22 @@ function updatesHtml(){
 function showChecksHtml(){
   return season().productions.map(p=>`<label class="chk"><input type="checkbox" name="shows" value="${esc(p.name)}"> <span><b>${esc(p.name)}</b>${p.when?` <span class="when">· ${esc(p.when)}</span>`:""}</span></label>`).join("");
 }
+// Character checkboxes for every production that is ticked. Keeps earlier ticks.
+function renderRoles(keep){
+  const box = $("#rolebox"); if(!box) return;
+  if(!keep) keep = Array.from(box.querySelectorAll("input[name='roles']:checked")).map(c=>c.value);
+  const sz = season();
+  const picked = Array.from(document.querySelectorAll("input[name='shows']:checked")).map(c=>c.value);
+  const prods = sz.productions.filter(p=>picked.includes(p.name));
+  const cb = v=>`<input type="checkbox" name="roles" value="${esc(v)}" ${keep.includes(v)?"checked":""}>`;
+  let h = (sz.productions.length && !prods.length) ? `<div class="rhint">Tick a production above to see its characters.</div>` : "";
+  for(const p of prods){
+    h += `<div class="rgh">${esc(p.name)}</div><div class="rgrid">` +
+      p.roles.map(r=>`<label class="chk">${cb(r+" — "+p.short)} <span>${esc(r)}</span></label>`).join("") + `</div>`;
+  }
+  h += `<div class="rgh">Or</div><label class="chk">${cb(sz.any_role)} <span>${esc(sz.any_role)}</span></label>`;
+  box.innerHTML = h;
+}
 
 let DATA = null, refreshTimer = null, submitting = false, mode = "form";
 
@@ -237,13 +259,10 @@ function renderForm(){
             <input name="phone" type="tel" autocomplete="tel" maxlength="40" inputmode="tel"></label>
         </div>
         <div class="contact-hint">Add at least one — email or phone — so we can reach you.</div>
-        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which production(s) are you auditioning for? <span class="req" style="color:var(--wine)">*</span></span>
+        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which production(s) are you auditioning for? <span class="req" style="color:var(--wine)">*</span> <span class="opt">— tick all that apply</span></span>
           ${showChecksHtml()}</div>
-        <label class="field"><span class="lab">Preferred role <span class="req">*</span></span>
-          <select name="role" id="role" required>
-            <option value="" disabled selected>Select a role…</option>
-            ${roleOptionsHtml()}
-          </select></label>
+        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which character(s) would you like to read for? <span class="req" style="color:var(--wine)">*</span> <span class="opt">— tick all that apply</span></span>
+          <div id="rolebox"></div></div>
         ${questionsHtml()}
         <label class="field"><span class="lab">Anything we should know? <span style="color:var(--ink-soft);font-weight:400">(optional)</span></span>
           <textarea name="notes" maxlength="800" placeholder="Conflicts, experience, questions…"></textarea></label>
@@ -251,6 +270,8 @@ function renderForm(){
       </form>
     </div>`;
   $("#f").addEventListener("submit", submit);
+  document.querySelectorAll("input[name='shows']").forEach(c=>c.addEventListener("change",()=>renderRoles()));
+  renderRoles([]);
 }
 
 async function submit(e){
@@ -258,15 +279,16 @@ async function submit(e){
   if(submitting) return;
   const fd = new FormData(e.target);
   const body = { slot_id:fd.get("slot_id")||"", name:(fd.get("name")||"").trim(), email:(fd.get("email")||"").trim(),
-    phone:(fd.get("phone")||"").trim(), role:(fd.get("role")||"").trim(),
+    phone:(fd.get("phone")||"").trim(), roles:fd.getAll("roles"),
     shows:fd.getAll("shows"), notes:(fd.get("notes")||"").trim(), answers:{} };
   for(const q of questions()) body.answers[q.id] = (fd.get("q_"+q.id)||"").trim();
+  body.role = body.roles.join("; ");
   const msg = $("#formmsg"); msg.innerHTML="";
   if(!body.slot_id){ msg.innerHTML=`<div class="msg err">Please choose an audition time.</div>`; return; }
   if(!body.name){ msg.innerHTML=`<div class="msg err">Please enter your name.</div>`; return; }
   if(!body.email && !body.phone){ msg.innerHTML=`<div class="msg err">Please add an email or phone number.</div>`; return; }
   if(season().productions.length && !body.shows.length){ msg.innerHTML=`<div class="msg err">Please pick at least one production.</div>`; return; }
-  if(!body.role){ msg.innerHTML=`<div class="msg err">Please choose a preferred role.</div>`; return; }
+  if(!body.role){ msg.innerHTML=`<div class="msg err">Please tick at least one character (or "${esc(season().any_role)}").</div>`; return; }
   for(const q of questions()) if(q.required && !body.answers[q.id]){ msg.innerHTML=`<div class="msg err">Please answer: ${esc(q.label)}</div>`; return; }
   submitting=true;
   const btn = $("#submit"); btn.disabled=true; btn.innerHTML=`<span class="spin"></span>Confirming…`;
@@ -281,8 +303,9 @@ async function submit(e){
         $("#formmsg").innerHTML=`<div class="msg warn">That time was just booked by someone else. Please pick another open time — your other details are below.</div>`;
         // restore their typed details
         const f=$("#f"); if(f){ f.name.value=body.name; f.email.value=body.email; f.phone.value=body.phone;
-          if(body.role) f.role.value=body.role; f.notes.value=body.notes;
+          f.notes.value=body.notes;
           document.querySelectorAll("input[name='shows']").forEach(c=>{ c.checked = body.shows.includes(c.value); });
+          renderRoles(body.roles);
           for(const q of questions()){ const v=body.answers[q.id]; if(!v) continue;
             if(q.type==="yesno"){ const r=f.querySelector(`input[name="q_${q.id}"][value="${v}"]`); if(r) r.checked=true; }
             else { const el=f.elements["q_"+q.id]; if(el) el.value=v; } } }
@@ -311,7 +334,7 @@ function ticket(body,j){
       <div class="big">${esc(fmtDay(local))}<br>${esc(fmtTime(local))}</div>
       <div class="who">${esc(body.name)}${j.duration_min?` · ${j.duration_min} min`:""}</div>
       ${body.shows&&body.shows.length?`<div style="margin-top:6px;color:var(--ink-soft)">${body.shows.map(esc).join(" · ")}</div>`:""}
-      ${body.role?`<div><span class="role">Reading for: ${esc(body.role)}</span></div>`:""}
+      ${body.roles&&body.roles.length?`<div><span class="role">Reading for: ${body.roles.map(esc).join(" · ")}</span></div>`:""}
       <div class="lead-hint" style="margin:16px 0 0">Please arrive a few minutes early. Take a screenshot of this for your records.</div>
       <button class="btn btn-ghost" id="again" style="margin-top:16px">Sign someone else up</button>
     </div>`;
