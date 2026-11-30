@@ -119,6 +119,12 @@
   .ci .conflict{color:var(--err)} .ci .clear{color:var(--booked)}
   .ci .ci-mail{display:inline-block; margin-top:2px; font-size:11px; font-weight:700; color:var(--booked); background:var(--booked-bg); border-radius:16px; padding:2px 9px}
   .ci .ci-actions{flex:0 0 auto; display:flex; gap:6px}
+  .avrow{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+  .avrow input,.avrow select{width:auto !important; padding:9px 10px !important; font-size:14px}
+  .avres{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px; font-size:14px}
+  @media (max-width:640px){ .avres{grid-template-columns:1fr} }
+  .avres .avh{font-weight:700; margin-bottom:4px} .avres .avh.ok{color:var(--booked)} .avres .avh.no{color:var(--err)}
+  .avres .conflict{color:var(--err)} .avres .muted{color:var(--ink-soft)}
   .ci .ci-notes{font-size:13px; color:var(--ink-soft); font-style:italic; margin-top:10px}
   .dayhdr .btn.small{margin-left:auto}
   /* modal edit sections + controls */
@@ -213,9 +219,60 @@ function shortDate(d){ const dt=new Date(d+"T00:00:00");
 function fmtStamp(iso){ try{ const dt=new Date(iso);
   return dt.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}); }catch(e){ return ""; } }
 // Human-readable rehearsal-conflict summary for one sign-in (requirement A).
+// ── Availability (day-of sign-in) ──────────────────────────────────────────
+const WDN = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+function tLab(t){ let [h,m]=t.split(":").map(Number); if(h===24) return "midnight"; const ap=h>=12?"PM":"AM"; h=h%12||12; return h+(m?":"+String(m).padStart(2,"0"):"")+" "+ap; }
+const TOPTS = []; for(let m=6*60; m<=24*60; m+=30) TOPTS.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));
+// Why is this person busy on date k between from–to? Returns a reason, or "" if free.
+function busyReason(g, k, from, to){
+  if(g.conflict_none) return "";
+  const wd = WDN[new Date(k+"T00:00:00").getDay()];
+  const a = g.avail;
+  if(a){
+    const v = a.dates && a.dates[k];
+    if(v==="all") return "busy all day";
+    if(Array.isArray(v)){ const hit=v.filter(r=>r[0]<to && r[1]>from); if(hit.length) return "busy "+hit.map(r=>tLab(r[0])+"–"+tLab(r[1])).join(", "); }
+    const w = (a.weekly && a.weekly[wd])||[];
+    if(w.includes("day") && from<"17:00") return "every "+wd+" daytime";
+    if(w.includes("eve") && to>"17:00") return "every "+wd+" evening";
+  }
+  if((g.conflict_dates||[]).includes(k)) return "busy that date";
+  if((g.conflict_weekdays||[]).includes(wd)) return "every "+wd;
+  return "";
+}
+let AVQ = null; // { date, from, to } — the staff "Who's free?" question; survives auto-refresh
+function availCheckHtml(people){
+  const d = AVQ ? AVQ.date : "", f = AVQ ? AVQ.from : "18:00", t = AVQ ? AVQ.to : "21:00";
+  const opts = (sel)=>TOPTS.map(x=>`<option value="${x}" ${x===sel?"selected":""}>${tLab(x)}</option>`).join("");
+  let res = "";
+  if(AVQ && AVQ.date){
+    const free=[], busy=[];
+    for(const g of people){ const r = busyReason(g, AVQ.date, AVQ.from, AVQ.to); (r?busy:free).push([g,r]); }
+    const nm = g=>esc(g.name)+(g.shows&&g.shows.length?` <span style="color:var(--ink-soft);font-size:12px">(${g.shows.map(esc).join(", ")})</span>`:"");
+    res = `<div class="avres"><div><div class="avh ok">✓ Free (${free.length})</div>${free.map(x=>`<div>${nm(x[0])}</div>`).join("")||"<div class='muted'>—</div>"}</div>
+      <div><div class="avh no">✕ Busy (${busy.length})</div>${busy.map(x=>`<div>${nm(x[0])} — <span class="conflict">${esc(x[1])}</span></div>`).join("")||"<div class='muted'>—</div>"}</div></div>`;
+  }
+  return `<div class="card avcheck"><div style="font-weight:700;margin-bottom:4px">🗓 Who's free?</div>
+    <div class="sh-sub" style="margin-bottom:10px">Pick a rehearsal date and time to see which current sign-ins can make it.</div>
+    <div class="avrow"><input type="date" id="avd" value="${esc(d)}"><span>from</span><select id="avf">${opts(f)}</select><span>to</span><select id="avt">${opts(t)}</select>
+    <button class="btn small primary" id="avgo">Check</button></div>${res}</div>`;
+}
+function wireAvailCheck(){
+  const go=$("#avgo"); if(!go) return;
+  go.addEventListener("click",()=>{ const date=$("#avd").value, from=$("#avf").value, to=$("#avt").value;
+    if(!date){ toast("Pick a date first"); return; } if(to<=from){ toast("End time must be after start"); return; }
+    AVQ={date,from,to}; renderRoster(); const el=$(".avcheck"); if(el) el.scrollIntoView({block:"nearest"}); });
+}
 function conflictText(g){
   if(g.conflict_none) return `<span class="clear">No known conflicts</span>`;
   const parts=[];
+  if(g.avail){
+    const wk = Object.entries(g.avail.weekly||{}).map(([d,v])=>d+" "+v.map(x=>x==="day"?"daytime":"evening").join(" & "));
+    if(wk.length) parts.push(`<span class="conflict">Every week: ${esc(wk.join("; "))}</span>`);
+    const ds = Object.keys(g.avail.dates||{}).sort();
+    if(ds.length) parts.push(`<span class="conflict">${ds.map(k=>{ const v=g.avail.dates[k];
+      return esc(shortDate(k))+": "+(v==="all"?"all day":v.map(r=>tLab(r[0])+"–"+tLab(r[1])).join(", ")); }).join("<br>")}</span>`);
+  }
   if(g.conflict_weekdays&&g.conflict_weekdays.length) parts.push(`<span class="conflict">Never: ${g.conflict_weekdays.map(esc).join(", ")}</span>`);
   if(g.conflict_dates&&g.conflict_dates.length) parts.push(`<span class="conflict">Dates: ${g.conflict_dates.map(shortDate).map(esc).join(", ")}</span>`);
   if(g.conflict_notes) parts.push(esc(g.conflict_notes));
@@ -411,13 +468,25 @@ function renderRoster(){
       const crew = (g.crew_interests&&g.crew_interests.length)
         ? `<div class="tags">${g.crew_interests.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>` : `—`;
       const rows = [];
-      rows.push([`Role`, g.role?esc(g.role):`—`]);
-      rows.push([`Ensemble?`, g.ensemble?esc(g.ensemble):`—`]);
-      rows.push([`Military`, g.military?(esc(g.military)+(g.military==="Yes"&&g.military_detail?` — ${esc(g.military_detail)}`:"")):`—`]);
+      const tags = (a)=>`<div class="tags">${a.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>`;
+      if(g.pronouns) rows.push([`Pronouns`, esc(g.pronouns)]);
+      if(g.minor) rows.push([`Under 18`, `Yes — guardian: ${esc(g.guardian_name||"?")}${g.guardian_phone?` · <a href="tel:${esc(g.guardian_phone)}">${esc(g.guardian_phone)}</a>`:""}`]);
+      rows.push([`Reading for`, g.role?esc(g.role).replace(/; /g,"<br>"):`—`]);
+      rows.push([`Ensemble?`, g.ensemble?esc(g.ensemble==="Only role"?"Only a named role":g.ensemble):`—`]);
+      if(g.piece_monologue) rows.push([`Monologue`, esc(g.piece_monologue)]);
+      if(g.piece_song) rows.push([`Song`, esc(g.piece_song)]);
+      if(g.military) rows.push([`Military`, esc(g.military)+(g.military==="Yes"&&g.military_detail?` — ${esc(g.military_detail)}`:"")]);
       rows.push([`Availability`, conflictText(g)]);
+      if(g.history&&g.history.length) rows.push([`Past shows`, g.history.map(h=>`<div>${esc(h.show||"?")}${h.role?` — <i>${esc(h.role)}</i>`:""}${h.company?` · ${esc(h.company)}`:""}${h.year?` (${esc(h.year)})`:""}</div>`).join("")]);
       if(g.stage_experience) rows.push([`Stage exp.`, esc(g.stage_experience)]);
       if(g.training) rows.push([`Training`, esc(g.training)]);
-      rows.push([`Crew help`, crew]);
+      const sk = (g.skills||[]).slice(); if(g.vocal_range) sk.push("Voice: "+g.vocal_range);
+      if(sk.length||g.skills_other) rows.push([`Skills`, (sk.length?tags(sk):"")+(g.skills_other?`<div>${esc(g.skills_other)}</div>`:"")]);
+      const z = g.sizes||{}; const zs = [["Height",z.height],["Shirt",z.shirt],["Pants",z.pants],["Dress",z.dress],["Jacket",z.jacket],["Shoe",z.shoe]].filter(x=>x[1]);
+      if(zs.length) rows.push([`Sizes`, zs.map(x=>`${x[0]} <b>${esc(x[1])}</b>`).join(" · ")]);
+      if(g.help_if_not_cast) rows.push([`If not cast`, `Help out: <b>${esc(g.help_if_not_cast)}</b>`]);
+      if(g.help_if_cast) rows.push([`If cast`, `Help another show: <b>${esc(g.help_if_cast)}</b>${g.help_shows&&g.help_shows.length?` — ${g.help_shows.map(esc).join(", ")}`:""}`]);
+      rows.push([`Jobs`, crew]);
       if(g.emergency_name||g.emergency_phone){
         const em = [g.emergency_name?esc(g.emergency_name):"", g.emergency_phone?`<a href="tel:${esc(g.emergency_phone)}">${esc(g.emergency_phone)}</a>`:""].filter(Boolean).join(" · ");
         rows.push([`Emergency`, em]);
@@ -438,6 +507,7 @@ function renderRoster(){
       </div>`;
     };
     const curCi = checkins.filter(g=>!isPastCi(g)), oldCi = checkins.filter(isPastCi);
+    if(curCi.length) ciBody += availCheckHtml(curCi);
     ciBody += curCi.length ? `<div class="cards">${curCi.map(ciCard).join("")}</div>`
       : `<div class="card"><div class="empty">No sign-ins for the current auditions yet. They'll appear here live.</div></div>`;
     if(oldCi.length) ciBody += `<details class="past"><summary>Past sign-ins (${oldCi.length}) — saved, tap to view</summary><div class="cards">${oldCi.map(ciCard).join("")}</div></details>`;
@@ -483,6 +553,7 @@ function renderRoster(){
   root.querySelectorAll("[data-editday]").forEach(b=>b.addEventListener("click",()=>modalMoveDay(b.dataset.editday)));
   root.querySelectorAll("[data-editci]").forEach(b=>b.addEventListener("click",()=>modalEditCheckin(b.dataset.editci)));
   const ciBtn = $("#cicsv"); if(ciBtn) ciBtn.addEventListener("click", exportCheckinsCsv);
+  wireAvailCheck();
 }
 
 /* ---------- actions ---------- */
@@ -529,14 +600,24 @@ async function removeCheckin(id){
   catch(e){ toast(e.message); }
 }
 function exportCheckinsCsv(){
-  const rows = [["Signed in","Name","Email","Phone","Preferred role","Ensemble?","Military experience","Military details",
-    "No conflicts","Weeknight conflicts","Conflict dates","Availability notes","Stage experience","Training",
-    "Crew interest","Emergency name","Emergency phone","Mailing list","Notes"]];
+  const rows = [["Signed in","Name","Pronouns","Email","Phone","Under 18","Guardian","Guardian phone","Productions","Characters","Ensemble?",
+    "Monologue","Song","Past shows","Training","Stage experience","Skills","Vocal range","Other skills",
+    "Height","Shirt","Pants","Dress","Jacket","Shoe",
+    "No conflicts","Weekly conflicts","Date conflicts","Availability notes",
+    "Help if not cast","Help if cast","Help which shows","Jobs","Military experience","Military details",
+    "Emergency name","Emergency phone","Mailing list","Notes"]];
   for(const g of (STATE.checkins||[])){
-    rows.push([ g.created_at||"", g.name||"", g.email||"", g.phone||"", g.role||"", g.ensemble||"",
+    const a = g.avail||{weekly:{},dates:{}}, z = g.sizes||{};
+    const wk = Object.entries(a.weekly||{}).map(([d,v])=>d+" "+v.join("+")).concat(g.conflict_weekdays||[]);
+    const ds = Object.keys(a.dates||{}).sort().map(k=>{ const v=a.dates[k]; return k+" "+(v==="all"?"all day":v.map(r=>r[0]+"-"+r[1]).join(",")); }).concat(g.conflict_dates||[]);
+    rows.push([ g.created_at||"", g.name||"", g.pronouns||"", g.email||"", g.phone||"", g.minor?"Yes":"", g.guardian_name||"", g.guardian_phone||"",
+      (g.shows||[]).join("; "), g.role||"", g.ensemble||"",
+      g.piece_monologue||"", g.piece_song||"", (g.history||[]).map(h=>[h.show,h.role,h.company,h.year].filter(Boolean).join(" / ")).join("; "),
+      g.training||"", g.stage_experience||"", (g.skills||[]).join("; "), g.vocal_range||"", g.skills_other||"",
+      z.height||"", z.shirt||"", z.pants||"", z.dress||"", z.jacket||"", z.shoe||"",
+      g.conflict_none?"Yes":"No", wk.join("; "), ds.join("; "), g.conflict_notes||"",
+      g.help_if_not_cast||"", g.help_if_cast||"", (g.help_shows||[]).join("; "), (g.crew_interests||[]).join("; "),
       g.military||"", g.military_detail||"",
-      g.conflict_none?"Yes":"No", (g.conflict_weekdays||[]).join("; "), (g.conflict_dates||[]).join("; "),
-      g.conflict_notes||"", g.stage_experience||"", g.training||"", (g.crew_interests||[]).join("; "),
       g.emergency_name||"", g.emergency_phone||"", g.mailing_list?"Yes":"No", g.notes||"" ]);
   }
   const csv = rows.map(r=>r.map(c=>{ const v=String(c==null?"":c); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(",")).join("\r\n");

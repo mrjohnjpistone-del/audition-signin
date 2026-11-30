@@ -50,6 +50,9 @@ function loadSeason() {
     const productions = (Array.isArray(raw.productions) ? raw.productions : []).map((x) => ({
       name: String(x.name || ''), short: String(x.short || x.name || ''), when: String(x.when || ''),
       roles: Array.isArray(x.roles) ? x.roles.map(String) : [],
+      // Rehearsal-through-closing window, used by the day-of sign-in conflict calendar.
+      rehearse_from: /^\d{4}-\d{2}-\d{2}$/.test(x.rehearse_from || '') ? x.rehearse_from : '',
+      rehearse_to: /^\d{4}-\d{2}-\d{2}$/.test(x.rehearse_to || '') ? x.rehearse_to : '',
     })).filter((x) => x.name);
     return { productions, any_role: String(raw.any_role || 'Open to any role') };
   } catch (e) {
@@ -248,6 +251,44 @@ function readAnswers(raw) {
   return { answers };
 }
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+const ALL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+// Day-of sign-in availability:
+//   weekly: { Monday: ['day','eve'], ... }   'day' = busy before 5 PM every week, 'eve' = busy 5 PM on
+//   dates:  { 'YYYY-MM-DD': 'all' | [['17:00','19:30'], ...] }   busy all day, or busy during those times
+function cleanAvail(raw) {
+  const out = { weekly: {}, dates: {} };
+  if (!raw || typeof raw !== 'object') return out;
+  const wk = raw.weekly && typeof raw.weekly === 'object' ? raw.weekly : {};
+  for (const d of ALL_DAYS) {
+    const v = pickList(wk[d], ['day', 'eve'], 4);
+    if (v.length) out.weekly[d] = v;
+  }
+  const dt = raw.dates && typeof raw.dates === 'object' ? raw.dates : {};
+  let n = 0;
+  for (const k of Object.keys(dt)) {
+    if (n >= 400) break;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+    const v = dt[k];
+    if (v === 'all') { out.dates[k] = 'all'; n++; continue; }
+    if (Array.isArray(v)) {
+      const rs = v.slice(0, 6).filter((r) => Array.isArray(r) && r.length === 2
+        && /^\d{2}:\d{2}$/.test(r[0]) && /^\d{2}:\d{2}$/.test(r[1]) && r[0] < r[1]).map((r) => [r[0], r[1]]);
+      if (rs.length) { out.dates[k] = rs; n++; }
+    }
+  }
+  return out;
+}
+// Past productions: up to 30 rows of { show, role, company, year }.
+function cleanHistory(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const r of raw.slice(0, 30)) {
+    if (!r || typeof r !== 'object') continue;
+    const row = { show: s(r.show, 120), role: s(r.role, 120), company: s(r.company, 120), year: s(r.year, 12) };
+    if (row.show || row.role) out.push(row);
+  }
+  return out;
+}
 
 // ── Static page serving ──────────────────────────────────────────────────────
 function sendFile(res, file, type) {
@@ -350,6 +391,26 @@ const server = http.createServer(async (req, res) => {
       const emergency_phone = s(b.emergency_phone, 40);
       const mailing_list = b.mailing_list === true || b.mailing_list === 'true';
       const shows = pickList(b.shows, SHOW_NAMES, 120);
+      // Day-of sign-in (resume replacement) fields
+      const extra = {
+        pronouns: s(b.pronouns, 40) || null,
+        minor: b.minor === true || b.minor === 'true',
+        guardian_name: s(b.guardian_name, 120) || null,
+        guardian_phone: s(b.guardian_phone, 40) || null,
+        piece_monologue: s(b.piece_monologue, 300) || null,
+        piece_song: s(b.piece_song, 300) || null,
+        history: cleanHistory(b.history),
+        skills: pickList(b.skills, null, 60),
+        vocal_range: s(b.vocal_range, 40) || null,
+        skills_other: s(b.skills_other, 800) || null,
+        avail: conflict_none ? { weekly: {}, dates: {} } : cleanAvail(b.avail),
+        help_if_not_cast: ['Yes', 'Maybe', 'No'].includes(b.help_if_not_cast) ? b.help_if_not_cast : null,
+        help_if_cast: ['Yes', 'Maybe', 'No'].includes(b.help_if_cast) ? b.help_if_cast : null,
+        help_shows: pickList(b.help_shows, SHOW_NAMES, 120),
+        sizes: (() => { const z = b.sizes && typeof b.sizes === 'object' ? b.sizes : {}; const o = {};
+          for (const k of ['height', 'shirt', 'pants', 'dress', 'jacket', 'shoe']) { const v = s(z[k], 40); if (v) o[k] = v; }
+          return o; })(),
+      };
 
       if (!name) return sendJson(res, 400, { error: 'Please enter your name.' });
       if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone so staff can reach you.' });
@@ -361,7 +422,7 @@ const server = http.createServer(async (req, res) => {
         ensemble: ensemble || null, stage_experience: stage_experience || null, training: training || null,
         conflict_none, conflict_weekdays, conflict_dates, conflict_notes: conflict_notes || null,
         crew_interests, emergency_name: emergency_name || null, emergency_phone: emergency_phone || null,
-        mailing_list, notes: notes || null, created_at: new Date().toISOString(),
+        mailing_list, notes: notes || null, ...extra, created_at: new Date().toISOString(),
       });
       save();
       return sendJson(res, 200, { ok: true, name });
@@ -465,6 +526,12 @@ const server = http.createServer(async (req, res) => {
             crew_interests: c.crew_interests || [], emergency_name: c.emergency_name || null,
             emergency_phone: c.emergency_phone || null, mailing_list: !!c.mailing_list,
             notes: c.notes || null, created_at: c.created_at,
+            pronouns: c.pronouns || null, minor: !!c.minor, guardian_name: c.guardian_name || null,
+            guardian_phone: c.guardian_phone || null, piece_monologue: c.piece_monologue || null,
+            piece_song: c.piece_song || null, history: c.history || [], skills: c.skills || [],
+            vocal_range: c.vocal_range || null, skills_other: c.skills_other || null,
+            avail: c.avail || null, help_if_not_cast: c.help_if_not_cast || null,
+            help_if_cast: c.help_if_cast || null, help_shows: c.help_shows || [], sizes: c.sizes || {},
           }));
         const e = store.settings;
         return sendJson(res, 200, {

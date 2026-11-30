@@ -1,10 +1,11 @@
 {
-  "_note": "The 2027 Rialto season. The sign-up form, the walk-in sign-in form and the staff page all read their show and role lists from this one file. Edit it here and every page updates on the next deploy.",
+  "_note": "The 2027 Rialto season. rehearse_from/rehearse_to = first rehearsal through closing (ESTIMATES - edit when the real dates are set); the day-of sign-in calendar shows these months. The sign-up form, the walk-in sign-in form and the staff page all read their show and role lists from this one file. Edit it here and every page updates on the next deploy.",
   "productions": [
     {
       "name": "Romeo & Juliet: Star-Cross'd",
       "short": "Romeo & Juliet",
       "when": "March 2027",
+      "rehearse_from": "2027-01-04", "rehearse_to": "2027-03-31",
       "roles": [
         "Romeo", "Juliet", "The Nurse", "Friar Lawrence", "Lord Capulet", "Lady Capulet",
         "Mercutio", "Benvolio", "Tybalt", "Paris", "Prince Escalus", "Lord Montague",
@@ -16,6 +17,7 @@
       "name": "Peter Pan",
       "short": "Peter Pan",
       "when": "June 2027",
+      "rehearse_from": "2027-04-01", "rehearse_to": "2027-06-30",
       "roles": [
         "Peter Pan", "Wendy Darling", "John Darling", "Michael Darling", "Mrs. Darling",
         "Mr. Darling / Captain Hook", "Smee", "Tinker Bell", "Tiger Lily", "Nana", "Liza",
@@ -28,12 +30,14 @@
       "name": "Misery",
       "short": "Misery",
       "when": "October 2027",
+      "rehearse_from": "2027-08-02", "rehearse_to": "2027-10-31",
       "roles": ["Paul Sheldon", "Annie Wilkes", "Buster (Sheriff)"]
     },
     {
       "name": "It's a Wonderful Life: A Live Radio Play",
       "short": "It's a Wonderful Life",
       "when": "December 2027",
+      "rehearse_from": "2027-10-04", "rehearse_to": "2027-12-23",
       "roles": [
         "Jake Laurents (George Bailey)",
         "Sally Applewhite (Mary Hatch Bailey)",

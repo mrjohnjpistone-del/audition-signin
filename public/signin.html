@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Audition Sign-In</title>
+<title>Audition Day Sign-In</title>
 <style>
   :root{
     --bg:#f6efe4; --panel:#fffaf2; --panel-2:#f3e9d8; --ink:#241a12; --ink-soft:#6a5c4a;
     --line:#e2d3ba; --gold:#b8862f; --gold-ink:#7a5410; --wine:#7a1f2b; --wine-ink:#5c1620;
     --ok:#2f6b46; --ok-bg:#e4f0e6; --err:#9a2530; --err-bg:#f7e4e2;
+    --busy-all:#b3261e; --busy-eve:#c77700; --busy-day:#2f5fa8;
     --shadow:0 10px 40px rgba(50,30,10,.14); --radius:16px;
     --serif:ui-serif,"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
     --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -18,414 +19,477 @@
       --bg:#171310; --panel:#221b15; --panel-2:#2b221a; --ink:#f3e8d8; --ink-soft:#b7a58c;
       --line:#3a2e22; --gold:#e0ad55; --gold-ink:#f0cd8b; --wine:#d98a94; --wine-ink:#eab6bc;
       --ok:#8fd0a3; --ok-bg:#1d2a20; --err:#f0a7a1; --err-bg:#2c1a19;
+      --busy-all:#e5776f; --busy-eve:#f0a845; --busy-day:#7fa8e8;
       --shadow:0 12px 44px rgba(0,0,0,.5);
     }
   }
-  :root[data-theme="light"]{
-    --bg:#f6efe4; --panel:#fffaf2; --panel-2:#f3e9d8; --ink:#241a12; --ink-soft:#6a5c4a;
-    --line:#e2d3ba; --gold:#b8862f; --gold-ink:#7a5410; --wine:#7a1f2b; --wine-ink:#5c1620;
-    --ok:#2f6b46; --ok-bg:#e4f0e6; --err:#9a2530; --err-bg:#f7e4e2;
-    --shadow:0 10px 40px rgba(50,30,10,.14);
-  }
-  :root[data-theme="dark"]{
-    --bg:#171310; --panel:#221b15; --panel-2:#2b221a; --ink:#f3e8d8; --ink-soft:#b7a58c;
-    --line:#3a2e22; --gold:#e0ad55; --gold-ink:#f0cd8b; --wine:#d98a94; --wine-ink:#eab6bc;
-    --ok:#8fd0a3; --ok-bg:#1d2a20; --err:#f0a7a1; --err-bg:#2c1a19;
-    --shadow:0 12px 44px rgba(0,0,0,.5);
-  }
   *{box-sizing:border-box}
   html,body{margin:0}
-  body{
-    background:var(--bg); color:var(--ink); font-family:var(--sans);
-    line-height:1.5; -webkit-font-smoothing:antialiased;
-    padding:max(16px,env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom));
-  }
-  .wrap{max-width:560px; margin:0 auto}
-  header.masthead{text-align:center; padding:22px 0 10px}
-  .eyebrow{text-transform:uppercase; letter-spacing:.28em; font-size:11px; color:var(--gold-ink); font-weight:700; margin-bottom:10px}
-  h1{font-family:var(--serif); font-weight:700; font-size:clamp(30px,7vw,44px); margin:0; text-wrap:balance; line-height:1.08}
-  .subtitle{color:var(--ink-soft); font-family:var(--serif); font-style:italic; font-size:clamp(15px,3.4vw,19px); margin-top:8px}
-  .meta{display:flex; flex-direction:column; gap:6px; align-items:center; margin-top:14px; color:var(--ink-soft); font-size:14px}
-  .meta span{display:inline-flex; align-items:flex-start; gap:7px; text-align:left; max-width:44ch}
-  .rule{height:1px; background:linear-gradient(90deg,transparent,var(--line) 15%,var(--line) 85%,transparent); margin:20px 0}
-  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:22px}
-  .lead{font-family:var(--serif); font-size:20px; font-weight:700; margin:0 0 4px}
-  .lead-hint{color:var(--ink-soft); font-size:14px; margin:0 0 18px}
-  label.field{display:block; margin-bottom:16px}
-  label.field .lab{display:block; font-size:13px; font-weight:600; margin-bottom:6px}
-  label.field .req{color:var(--wine)}
-  input,textarea,select{width:100%; font:inherit; color:inherit; background:var(--panel-2);
-    border:1.5px solid var(--line); border-radius:10px; padding:13px 14px; -webkit-appearance:none; appearance:none}
-  select{
-    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237a5410' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
-    background-repeat:no-repeat; background-position:right 14px center; padding-right:42px; cursor:pointer;
-  }
-  @media (prefers-color-scheme:dark){ select{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23f0cd8b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");} }
-  :root[data-theme="dark"] select{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23f0cd8b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");}
+  body{background:var(--bg); color:var(--ink); font-family:var(--sans); line-height:1.5; -webkit-font-smoothing:antialiased;
+    padding:max(16px,env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+  .wrap{max-width:640px; margin:0 auto}
+  header.masthead{text-align:center; padding:18px 0 6px}
+  .eyebrow{text-transform:uppercase; letter-spacing:.28em; font-size:11px; color:var(--gold-ink); font-weight:700; margin-bottom:8px}
+  h1{font-family:var(--serif); font-weight:700; font-size:clamp(28px,6.5vw,40px); margin:0; line-height:1.1}
+  .subtitle{color:var(--ink-soft); font-family:var(--serif); font-style:italic; font-size:16px; margin-top:6px}
+  .intro{color:var(--ink-soft); font-size:15px; text-align:center; margin:10px auto 18px; max-width:46ch}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px; margin-bottom:16px}
+  .sec{display:flex; align-items:center; gap:10px; margin:0 0 4px}
+  .sec .n{flex:none; width:30px; height:30px; border-radius:50%; background:var(--wine); color:#fff; display:grid; place-items:center; font-weight:700; font-size:15px}
+  @media (prefers-color-scheme:dark){ .sec .n{color:#1a1410} }
+  .sec h2{font-family:var(--serif); font-size:21px; margin:0}
+  .hint{color:var(--ink-soft); font-size:14px; margin:0 0 14px}
+  .lab{display:block; font-size:14px; font-weight:600; margin:0 0 6px}
+  .req{color:var(--wine)}
+  .opt{color:var(--ink-soft); font-weight:400; font-size:13px}
+  .field{display:block; margin-bottom:14px}
+  input:not([type=checkbox]):not([type=radio]),textarea,select{width:100%; font:inherit; font-size:16px; color:inherit; background:var(--panel-2);
+    border:1.5px solid var(--line); border-radius:10px; padding:12px 13px; -webkit-appearance:none; appearance:none}
+  select{padding-right:36px; background-image:linear-gradient(45deg,transparent 50%,var(--gold-ink) 50%),linear-gradient(135deg,var(--gold-ink) 50%,transparent 50%);
+    background-position:calc(100% - 18px) 50%,calc(100% - 12px) 50%; background-size:6px 6px; background-repeat:no-repeat}
   input:focus,textarea:focus,select:focus{outline:none; border-color:var(--gold); box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 22%,transparent)}
-  select:disabled{opacity:.6}
-  textarea{min-height:78px; resize:vertical}
+  textarea{min-height:72px; resize:vertical}
   .two{display:grid; grid-template-columns:1fr 1fr; gap:12px}
-  @media (max-width:440px){ .two{grid-template-columns:1fr} }
-  .contact-hint{color:var(--ink-soft); font-size:13px; margin:-10px 0 16px}
-  .btn{appearance:none; cursor:pointer; font:inherit; font-weight:700; border-radius:12px; border:1px solid transparent; padding:15px 20px; width:100%; transition:transform .06s ease, filter .15s}
-  .btn:active{transform:translateY(1px)}
+  .three{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+  @media (max-width:480px){ .two{grid-template-columns:1fr} .three{grid-template-columns:1fr 1fr} }
+  /* tick boxes */
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+  @media (max-width:480px){ .grid{grid-template-columns:1fr} }
+  .check{display:flex; align-items:center; gap:10px; cursor:pointer; padding:11px 12px; border-radius:10px; border:1.5px solid var(--line);
+    background:var(--panel-2); font-size:15px; user-select:none; line-height:1.3}
+  .check:has(input:checked){border-color:var(--gold); background:color-mix(in srgb,var(--gold) 14%,var(--panel-2))}
+  .check input{width:20px; height:20px; flex:none; margin:0; accent-color:var(--wine); cursor:pointer}
+  .check.full{grid-column:1/-1}
+  .check .when{color:var(--ink-soft); font-size:13px}
+  .rgh{font-weight:700; font-size:14px; color:var(--gold-ink); margin:14px 0 6px}
+  /* segmented yes/maybe/no */
+  .seg{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px}
+  .seg label{flex:1; min-width:90px}
+  .seg .check{justify-content:center}
+  /* past productions table */
+  .hist{display:grid; grid-template-columns:1.4fr 1.1fr 1.2fr .6fr; gap:6px; margin-bottom:6px}
+  .hist.head{font-size:12px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.06em}
+  .hist input{padding:10px !important; font-size:15px !important}
+  @media (max-width:480px){ .hist{grid-template-columns:1fr 1fr} .hist.head{display:none} .hist{padding-bottom:8px; border-bottom:1px dashed var(--line)} }
+  .linkbtn{background:none; border:none; color:var(--wine); font:inherit; font-weight:700; cursor:pointer; padding:6px 0}
+  /* calendar */
+  .legend{display:flex; flex-wrap:wrap; gap:8px 14px; font-size:13px; color:var(--ink-soft); margin:0 0 12px}
+  .legend i{display:inline-block; width:14px; height:14px; border-radius:4px; vertical-align:-2px; margin-right:5px}
+  .calnav{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px}
+  .calnav b{font-family:var(--serif); font-size:19px}
+  .calnav button{width:44px; height:44px; border-radius:50%; border:1.5px solid var(--line); background:var(--panel-2); color:var(--ink); font-size:20px; cursor:pointer}
+  .calnav button:disabled{opacity:.3; cursor:default}
+  .cal{display:grid; grid-template-columns:repeat(7,1fr); gap:5px}
+  .cal .dow{text-align:center; font-size:12px; font-weight:700; color:var(--ink-soft); padding:2px 0}
+  .cal .d{position:relative; aspect-ratio:1/1; min-height:40px; border-radius:10px; border:1.5px solid var(--line); background:var(--panel-2);
+    color:var(--ink); font:inherit; font-weight:700; font-size:15px; cursor:pointer; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1}
+  .cal .d small{font-size:9.5px; font-weight:700; letter-spacing:.02em}
+  .cal .d.out{visibility:hidden}
+  .cal .d.off{opacity:.3; cursor:default}
+  .cal .d.wk{border-style:dashed; border-color:var(--ink-soft)}
+  .cal .d.all{background:var(--busy-all); border-color:var(--busy-all); color:#fff}
+  .cal .d.part{background:var(--busy-eve); border-color:var(--busy-eve); color:#fff}
+  .cal .d.sel{outline:3px solid var(--wine); outline-offset:1px; border-color:var(--wine); box-shadow:0 0 0 5px color-mix(in srgb,var(--wine) 20%,transparent)}
+  .cal .d.sel::after{content:"✓"; position:absolute; top:1px; right:4px; font-size:11px; color:var(--wine)}
+  .cal .d.all.sel::after,.cal .d.part.sel::after{color:#fff}
+  .dbar{margin-top:12px; border:2px solid var(--wine); border-radius:14px; padding:14px; background:color-mix(in srgb,var(--wine) 6%,var(--panel))}
+  .dbar .t{font-weight:700; margin-bottom:4px}
+  .dbar .cur{font-size:14px; color:var(--ink-soft); margin-bottom:10px}
+  .dbar .row{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px}
+  .dbar select{width:auto !important; padding:10px 34px 10px 10px !important}
+  .dbar .b{border:none; border-radius:10px; padding:12px 14px; font:inherit; font-size:15px; font-weight:700; cursor:pointer}
+  .dbar .b.all{background:var(--busy-all); color:#fff}
+  .dbar .b.part{background:var(--busy-eve); color:#fff}
+  .dbar .b.free{background:var(--panel-2); color:var(--ink); border:1.5px solid var(--line)}
+  .dbar .b.link{background:none; color:var(--ink-soft); text-decoration:underline; padding:12px 4px}
+  .calsum{font-size:14px; color:var(--ink-soft); margin-top:10px}
+  .weekly{display:grid; grid-template-columns:auto 1fr 1fr; gap:6px 8px; align-items:center; margin-top:6px}
+  .weekly .wd{font-weight:600; font-size:15px; padding-right:6px}
+  .tog{border:1.5px solid var(--line); background:var(--panel-2); color:var(--ink); border-radius:10px; padding:10px 6px; font:inherit; font-size:14px; font-weight:600; cursor:pointer}
+  .tog.on.day{background:var(--busy-day); border-color:var(--busy-day); color:#fff}
+  .tog.on.eve{background:var(--busy-eve); border-color:var(--busy-eve); color:#fff}
+  .dim{opacity:.35; pointer-events:none}
+  /* day picker sheet */
+  .sheet-bg{position:fixed; inset:0; background:rgba(20,12,6,.45); display:flex; align-items:flex-end; justify-content:center; z-index:20}
+  .sheet{background:var(--panel); width:100%; max-width:460px; border-radius:18px 18px 0 0; padding:18px 18px calc(18px + env(safe-area-inset-bottom)); box-shadow:var(--shadow)}
+  @media (min-width:600px){ .sheet-bg{align-items:center} .sheet{border-radius:18px} }
+  .sheet h3{font-family:var(--serif); margin:0 0 12px; font-size:20px}
+  .sheet button{display:block; width:100%; text-align:left; margin-bottom:8px; padding:14px; border-radius:12px; border:1.5px solid var(--line); background:var(--panel-2); color:var(--ink); font:inherit; font-size:16px; font-weight:600; cursor:pointer}
+  .sheet button i{display:inline-block; width:14px; height:14px; border-radius:4px; margin-right:10px; vertical-align:-1px}
+  .sheet button.cur{border-color:var(--gold); box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 35%,transparent)}
+  /* buttons, messages, ticket */
+  .btn{appearance:none; cursor:pointer; font:inherit; font-weight:700; font-size:17px; border-radius:12px; border:1px solid transparent; padding:16px 20px; width:100%}
   .btn-primary{background:var(--wine); color:#fff}
   @media (prefers-color-scheme:dark){ .btn-primary{color:#1a1410} }
-  :root[data-theme="dark"] .btn-primary{color:#1a1410}
-  .btn-primary:hover{filter:brightness(1.06)}
-  .btn-primary:disabled{opacity:.55; cursor:not-allowed}
-  .btn-ghost{background:transparent; color:var(--ink-soft); border-color:var(--line); font-weight:600}
-  .msg{border-radius:10px; padding:12px 14px; margin-bottom:16px; font-size:14px; font-weight:600}
+  .btn-primary:disabled{opacity:.55}
+  .msg{border-radius:10px; padding:12px 14px; margin-bottom:14px; font-size:15px; font-weight:600}
   .msg.err{background:var(--err-bg); color:var(--err)}
-  .msg.warn{background:#f4ead2; color:#8a6a1f}
-  @media (prefers-color-scheme:dark){ .msg.warn{background:#2c2318; color:#e0b878} }
-  :root[data-theme="dark"] .msg.warn{background:#2c2318; color:#e0b878}
-  .empty{text-align:center; color:var(--ink-soft); padding:26px 10px}
-  .ticket{text-align:center; padding:12px 6px}
-  .ticket .stamp{width:64px; height:64px; border-radius:50%; background:var(--ok-bg); color:var(--ok); display:grid; place-items:center; margin:6px auto 14px; font-size:34px}
-  .ticket h2{font-family:var(--serif); font-size:28px; margin:0 0 6px}
-  .ticket .big{font-family:var(--serif); font-size:25px; font-weight:700; color:var(--wine); margin:14px 0 2px; line-height:1.2}
-  .ticket .who{color:var(--ink-soft); margin-bottom:6px}
-  .ticket .role{display:inline-block; margin-top:4px; font-size:13px; font-weight:700; color:var(--gold-ink); background:var(--panel-2); border:1px solid var(--line); padding:4px 12px; border-radius:20px}
-  .foot{text-align:center; color:var(--ink-soft); font-size:12px; margin-top:16px}
+  .ticket{text-align:center; padding:26px 10px}
+  .ticket .stamp{width:72px; height:72px; border-radius:50%; background:var(--ok-bg); color:var(--ok); display:grid; place-items:center; margin:4px auto 14px; font-size:38px}
+  .ticket h2{font-family:var(--serif); font-size:30px; margin:0 0 6px}
+  .ticket .big{font-family:var(--serif); font-size:26px; font-weight:700; color:var(--wine); margin:10px 0}
   .spin{display:inline-block; width:16px; height:16px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:sp .7s linear infinite; vertical-align:-3px; margin-right:8px}
   @keyframes sp{to{transform:rotate(360deg)}}
-  @media (prefers-reduced-motion:reduce){ .spin{animation:none} .btn:active{transform:none} }
-  /* section dividers within the form */
-  .section-label{font-family:var(--serif); font-size:16px; font-weight:700; color:var(--gold-ink);
-    margin:26px 0 4px; padding-top:16px; border-top:1px solid var(--line); display:flex; align-items:baseline; gap:8px}
-  .section-label:first-of-type{border-top:none; padding-top:0; margin-top:6px}
-  .section-hint{color:var(--ink-soft); font-size:13px; margin:0 0 14px}
-  .optional{color:var(--ink-soft); font-weight:400; font-size:12px; font-style:italic}
-  /* weekday toggle chips */
-  .days{display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-bottom:12px}
-  .day{cursor:pointer; text-align:center; font-size:13px; font-weight:600; padding:11px 4px; border-radius:10px;
-    border:1.5px solid var(--line); background:var(--panel-2); color:var(--ink-soft); user-select:none; transition:all .12s}
-  .day input{position:absolute; opacity:0; width:0; height:0}
-  .day.on{background:var(--wine); color:#fff; border-color:transparent}
-  @media (prefers-color-scheme:dark){ .day.on{color:#1a1410} }
-  :root[data-theme="dark"] .day.on{color:#1a1410}
-  /* checkbox grid (crew roles) */
-  .checkgrid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px}
-  @media (max-width:440px){ .checkgrid{grid-template-columns:1fr} }
-  .check{display:flex; align-items:center; gap:10px; cursor:pointer; padding:11px 12px; border-radius:10px;
-    border:1.5px solid var(--line); background:var(--panel-2); font-size:14px; user-select:none; transition:border-color .12s, background .12s}
-  .check:has(input:checked){border-color:var(--gold); background:color-mix(in srgb,var(--gold) 12%,var(--panel-2))}
-  .check input{width:18px; height:18px; flex:0 0 auto; accent-color:var(--wine); -webkit-appearance:auto; appearance:auto; margin:0}
-  .check.full{grid-column:1/-1}
-  /* date-conflict adder + chips */
-  .dateadd{display:flex; gap:8px; margin-bottom:10px}
-  .dateadd input{flex:1 1 auto}
-  .dateadd .btn{width:auto; padding:0 18px; flex:0 0 auto}
-  .chips{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:6px}
-  .chip{display:inline-flex; align-items:center; gap:8px; background:var(--panel-2); border:1px solid var(--line);
-    border-radius:20px; padding:6px 8px 6px 13px; font-size:13px; font-weight:600}
-  .chip button{appearance:none; border:none; background:var(--line); color:var(--ink); cursor:pointer;
-    width:20px; height:20px; border-radius:50%; font-size:14px; line-height:1; display:grid; place-items:center; padding:0}
-  .chip button:hover{background:var(--wine); color:#fff}
-  .nonebox{margin:2px 0 14px}
-  .subfields{transition:opacity .15s} .subfields.dim{opacity:.4; pointer-events:none}
+  .foot{text-align:center; color:var(--ink-soft); font-size:12px; margin-top:12px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="masthead">
-    <div class="eyebrow" id="eyebrow">Audition Sign-In</div>
+    <div class="eyebrow">Audition Day Sign-In</div>
     <h1 id="title">Auditions</h1>
     <div class="subtitle" id="subtitle" hidden></div>
-    <div class="meta" id="meta"></div>
   </header>
-  <div class="rule"></div>
-  <div id="app"><div class="card"><div class="empty">Loading…</div></div></div>
-  <div class="foot">Welcome! Please fill this out when you arrive. Your information goes straight to the casting team.</div>
+  <div id="app"><div class="card" style="text-align:center;color:var(--ink-soft)">Loading…</div></div>
+  <div class="foot">This form replaces a résumé — everything goes straight to the casting team.</div>
 </div>
 
 <script>
 "use strict";
 const $ = (s,r=document)=>r.querySelector(s);
 const app = $("#app");
-
-// Shows and roles come from season.json via /api/public (DATA.season).
-function roleOptionsHtml(){
-  const sz = (DATA && DATA.season) || { productions:[], any_role:"Open to any role" };
-  let html = "";
-  for(const p of sz.productions){
-    html += `<optgroup label="${esc(p.name)}">` +
-      p.roles.map(r=>{ const v = r+" — "+p.short; return `<option value="${esc(v)}">${esc(r)}</option>`; }).join("") +
-      `</optgroup>`;
-  }
-  return html + `<option value="${esc(sz.any_role)}">${esc(sz.any_role)}</option>`;
-}
-function season(){ return (DATA && DATA.season) || { productions:[], any_role:"Open to any role" }; }
-function showChecksHtml(){
-  return season().productions.map(p=>`<label class="check full"><input type="checkbox" name="shows" value="${esc(p.name)}"> <span><b>${esc(p.name)}</b>${p.when?` <span class="optional">· ${esc(p.when)}</span>`:""}</span></label>`).join("");
-}
-// Character checkboxes for every production that is ticked. Keeps earlier ticks.
-function renderRoles(keep){
-  const box = $("#rolebox"); if(!box) return;
-  if(!keep) keep = Array.from(box.querySelectorAll("input[name='roles']:checked")).map(c=>c.value);
-  const sz = season();
-  const picked = Array.from(document.querySelectorAll("input[name='shows']:checked")).map(c=>c.value);
-  const prods = sz.productions.filter(p=>picked.includes(p.name));
-  const cb = v=>`<input type="checkbox" name="roles" value="${esc(v)}" ${keep.includes(v)?"checked":""}>`;
-  let h = (sz.productions.length && !prods.length) ? `<div class="section-hint">Tick a production above to see its characters.</div>` : "";
-  for(const p of prods){
-    h += `<span class="lab" style="display:block;font-size:13px;font-weight:700;margin:10px 0 6px">${esc(p.name)}</span><div class="checkgrid">` +
-      p.roles.map(r=>`<label class="check">${cb(r+" — "+p.short)} <span>${esc(r)}</span></label>`).join("") + `</div>`;
-  }
-  h += `<div class="checkgrid" style="margin-top:10px"><label class="check full">${cb(sz.any_role)} <span>${esc(sz.any_role)}</span></label></div>`;
-  box.innerHTML = h;
-}
-
-// Behind-the-scenes roles for the "if not cast" multi-select (requirement B)
-const CREW = [
-  "Wherever I'm needed",
-  "Set construction",
-  "Set painting / scenic art",
-  "Stage crew / running crew",
-  "Props",
-  "Lighting",
-  "Sound",
-  "Costumes / wardrobe",
-  "Hair & makeup",
-  "Usher / front of house",
-  "Box office / tickets",
-  "Concessions",
-  "Publicity / social media",
-  "Photography / videography",
-  "Stage management",
-  "Program / graphic design",
-];
-const WEEKDAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday"];
-// Rehearsal window for the conflict picker (requirement A)
-const REH_START = "2026-08-17", REH_END = "2026-11-21";
-
-let DATA = null, submitting = false, mode = "form";
-let conflictDates = []; // ISO date strings the auditioner has flagged as conflicts
-
 function esc(t){ return String(t==null?"":t).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
+const SKILLS = ["Singing","Read music","Dance","Stage combat","Accents / dialects","Plays an instrument","Improv",
+  "Comedy / physical comedy","Acrobatics / gymnastics","Puppetry","Sign language (ASL)","Quick memorizer"];
+const JOBS = ["Wherever I'm needed","Set building","Set painting","Backstage / running crew","Props","Lighting","Sound",
+  "Costumes / wardrobe","Hair & makeup","Usher / front of house","Box office / tickets","Concessions",
+  "Marketing / social media","Photography / video","Stage management","Fundraising / sponsors"];
+const RANGES = ["","Soprano","Mezzo-soprano","Alto","Tenor","Baritone","Bass","Not sure"];
+const SHIRT = ["","Youth S","Youth M","Youth L","XS","S","M","L","XL","2XL","3XL","4XL"];
+const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+// Times offered in the "busy from … to …" pickers: 6:00 AM – midnight, every 30 min.
+const TIMES = []; for(let m=6*60; m<=24*60; m+=30) TIMES.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));
+function tLabel(t){ let [h,m]=t.split(":").map(Number); if(h===24) return "midnight"; const ap=h>=12?"PM":"AM"; h=h%12||12; return h+(m?":"+String(m).padStart(2,"0"):"")+" "+ap; }
+function tShort(t){ let [h,m]=t.split(":").map(Number); if(h===24) return "12a"; const ap=h>=12?"p":"a"; h=h%12||12; return h+(m?":"+String(m).padStart(2,"0"):"")+ap; }
+// AV.dates[k] = "all"  or  [["17:00","19:30"], ...]
+function describe(v){ if(v==="all") return "Busy all day"; if(Array.isArray(v)) return "Busy "+v.map(r=>tLabel(r[0])+"–"+tLabel(r[1])).join(", "); return "Free"; }
+
+let DATA = null, submitting = false, resetTimer = null;
+let AV = { weekly:{}, dates:{} }, calIdx = 0, SELD = new Set();
+
+function season(){ return (DATA && DATA.season) || { productions:[], any_role:"Open to any role" }; }
+function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function pickedShows(){ return Array.from(document.querySelectorAll("input[name='shows']:checked")).map(c=>c.value); }
+
 async function load(){
-  try{
-    const r = await fetch("/api/public",{cache:"no-store"});
-    if(!r.ok) throw new Error();
-    DATA = await r.json();
-    paintHeader();
-    return true;
-  }catch(e){
-    // The form still works without event details — fall back to defaults.
-    if(!DATA) DATA = { event:{} };
-    paintHeader();
-    return false;
-  }
-}
-function paintHeader(){
-  const ev = (DATA && DATA.event) || {};
+  try{ const r = await fetch("/api/public",{cache:"no-store"}); if(!r.ok) throw 0; DATA = await r.json(); }
+  catch(e){ if(!DATA) DATA = { event:{}, season:null }; }
+  const ev = DATA.event||{};
   $("#title").textContent = ev.title || "Auditions";
-  const sub = $("#subtitle");
-  if(ev.subtitle){ sub.textContent = ev.subtitle; sub.hidden=false; } else sub.hidden=true;
-  const meta = $("#meta"); meta.innerHTML="";
-  if(ev.location) meta.insertAdjacentHTML("beforeend",`<span>📍 <span>${esc(ev.location)}</span></span>`);
-  if(ev.notes) meta.insertAdjacentHTML("beforeend",`<span>📝 <span>${esc(ev.notes)}</span></span>`);
+  const sub=$("#subtitle"); if(ev.subtitle){ sub.textContent=ev.subtitle; sub.hidden=false; }
 }
+
+const box = (name,val,label,extra="")=>`<label class="check ${extra}"><input type="checkbox" name="${name}" value="${esc(val)}"> <span>${label}</span></label>`;
+const radio = (name,val,label)=>`<label><span class="check"><input type="radio" name="${name}" value="${esc(val)}"> <span>${esc(label)}</span></span></label>`;
 
 function renderForm(){
-  mode="form";
+  clearTimeout(resetTimer);
+  AV = { weekly:{}, dates:{} }; calIdx = 0; SELD = new Set();
+  const sz = season();
   app.innerHTML = `
-    <div class="card">
-      <div class="lead">Sign in for your audition</div>
-      <div class="lead-hint">Welcome! Tell us a little about you and your availability.</div>
-      <div id="formmsg"></div>
-      <form id="f" autocomplete="on">
-        <label class="field"><span class="lab">Full name <span class="req">*</span></span>
-          <input name="name" autocomplete="name" maxlength="120" required></label>
-        <div class="two">
-          <label class="field"><span class="lab">Email</span>
-            <input name="email" type="email" autocomplete="email" maxlength="160" inputmode="email"></label>
-          <label class="field"><span class="lab">Phone</span>
-            <input name="phone" type="tel" autocomplete="tel" maxlength="40" inputmode="tel"></label>
-        </div>
-        <div class="contact-hint">Add at least one — email or phone — so we can reach you.</div>
-        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which production(s) are you auditioning for? <span class="req">*</span> <span class="optional">— tick all that apply</span></span>
-          <div class="checkgrid">${showChecksHtml()}</div></div>
-        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which character(s) would you like to read for? <span class="req">*</span> <span class="optional">— tick all that apply</span></span>
-          <div id="rolebox"></div></div>
+  <div class="intro">Welcome! Please fill this out before you audition. It takes about 5 minutes and replaces a résumé.</div>
+  <div id="formmsg"></div>
+  <form id="f" autocomplete="off">
 
-        <div class="section-label">Your experience</div>
-        <label class="field"><span class="lab">Are you willing to be in the ensemble? <span class="req">*</span></span>
-          <select name="ensemble" id="ensemble" required>
-            <option value="" disabled selected>Select one…</option>
-            <option value="Yes">Yes</option>
-            <option value="No">No</option>
-            <option value="Only role">Only cast me in a named role</option>
-          </select></label>
-        <label class="field"><span class="lab">Previous stage experience <span class="optional">(optional)</span></span>
-          <textarea name="stage_experience" maxlength="1500" placeholder="Shows, roles, companies — a quick rundown is fine."></textarea></label>
-        <label class="field"><span class="lab">Previous theatre training / school <span class="optional">(optional)</span></span>
-          <textarea name="training" maxlength="1500" placeholder="Classes, workshops, degrees, coaches…"></textarea></label>
+  <div class="card">
+    <div class="sec"><span class="n">1</span><h2>About you</h2></div>
+    <p class="hint">How the casting team can reach you.</p>
+    <label class="field"><span class="lab">Full name <span class="req">*</span></span><input name="name" maxlength="120"></label>
+    <div class="two">
+      <label class="field"><span class="lab">Phone</span><input name="phone" type="tel" inputmode="tel" maxlength="40"></label>
+      <label class="field"><span class="lab">Email</span><input name="email" type="email" inputmode="email" maxlength="160"></label>
+    </div>
+    <p class="hint" style="margin-top:-8px">Add at least one — phone or email.</p>
+    <label class="field"><span class="lab">Pronouns <span class="opt">(optional)</span></span><input name="pronouns" maxlength="40" placeholder="e.g. she/her, he/him, they/them"></label>
+    <label class="check full" style="margin-bottom:12px"><input type="checkbox" id="minor"> <span>I am <b>under 18</b></span></label>
+    <div id="guardian" hidden>
+      <div class="two">
+        <label class="field"><span class="lab">Parent / guardian name <span class="req">*</span></span><input name="guardian_name" maxlength="120"></label>
+        <label class="field"><span class="lab">Parent / guardian phone <span class="req">*</span></span><input name="guardian_phone" type="tel" inputmode="tel" maxlength="40"></label>
+      </div>
+    </div>
+  </div>
 
-        <div class="section-label">Rehearsal availability <span class="req">*</span></div>
-        <div class="section-hint">Rehearsals are tentatively weeknight evenings <b>6:30–9:00 PM</b> — either Mon–Thu or Tue–Fri (subject to change). Tell us any conflicts between <b>Aug 17</b> and <b>Nov 21, 2026</b>.</div>
-        <label class="check full nonebox"><input type="checkbox" id="noConflicts"> <span>I have <b>no known conflicts</b> in this window</span></label>
-        <div class="subfields" id="conflictFields">
-          <span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Standing weeknight conflicts (a night you can never rehearse)</span>
-          <div class="days" id="weekdays">
-            ${WEEKDAYS.map(d=>`<label class="day" data-day="${esc(d)}"><input type="checkbox" name="wk" value="${esc(d)}">${esc(d.slice(0,3))}</label>`).join("")}
-          </div>
-          <span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Specific dates you can't make it</span>
-          <div class="dateadd">
-            <input type="date" id="confDate" min="${REH_START}" max="${REH_END}" value="${REH_START}">
-            <button type="button" class="btn btn-ghost" id="addDate">Add date</button>
-          </div>
-          <div class="chips" id="dateChips"></div>
-          <label class="field" style="margin-top:6px"><span class="lab">Anything else about your availability?</span>
-            <textarea name="conflict_notes" maxlength="800" placeholder="Vacations, date ranges, work schedule, whether Mon–Thu or Tue–Fri is easier for you…"></textarea></label>
-        </div>
+  <div class="card">
+    <div class="sec"><span class="n">2</span><h2>What you're auditioning for</h2></div>
+    <p class="hint">Tick every production you're interested in, then the characters you'd like to read for.</p>
+    <span class="lab">Production(s) <span class="req">*</span></span>
+    <div class="grid" style="margin-bottom:14px">${sz.productions.map(p=>box("shows",p.name,`<b>${esc(p.name)}</b>${p.when?` <span class="when">· ${esc(p.when)}</span>`:""}`,"full")).join("")}</div>
+    <span class="lab">Character(s) <span class="req">*</span></span>
+    <div id="rolebox"></div>
+    <span class="lab" style="margin-top:14px">Would you accept an ensemble / smaller role? <span class="req">*</span></span>
+    <div class="seg">${radio("ensemble","Yes","Yes")}${radio("ensemble","Only role","Only a named role")}${radio("ensemble","No","No")}</div>
+  </div>
 
-        <div class="section-label">If you're not cast <span class="optional">(optional)</span></div>
-        <div class="section-hint">Would you help behind the scenes? Pick anything you'd enjoy — choose as many as you like.</div>
-        <div class="checkgrid" id="crew">
-          ${CREW.map((c,i)=>`<label class="check${i===0?" full":""}"><input type="checkbox" name="crew" value="${esc(c)}"> <span>${esc(c)}</span></label>`).join("")}
-        </div>
+  <div class="card">
+    <div class="sec"><span class="n">3</span><h2>Your audition piece</h2></div>
+    <p class="hint">What you're performing today. Leave blank if you're doing a cold reading only.</p>
+    <label class="field"><span class="lab">Monologue <span class="opt">— title &amp; play it's from</span></span><input name="piece_monologue" maxlength="300" placeholder="e.g. “Is this a dagger…” — Macbeth"></label>
+    <label class="field"><span class="lab">Song <span class="opt">— title &amp; show it's from (if singing)</span></span><input name="piece_song" maxlength="300" placeholder="e.g. “On My Own” — Les Misérables"></label>
+  </div>
 
-        <div class="section-label">Emergency contact <span class="optional">(optional)</span></div>
-        <div class="two">
-          <label class="field"><span class="lab">Contact name</span>
-            <input name="emergency_name" maxlength="120" autocomplete="off"></label>
-          <label class="field"><span class="lab">Contact phone</span>
-            <input name="emergency_phone" type="tel" maxlength="40" inputmode="tel" autocomplete="off"></label>
-        </div>
+  <div class="card">
+    <div class="sec"><span class="n">4</span><h2>Experience</h2></div>
+    <p class="hint">Past shows you've been in — school, church and community theatre all count. First time? Leave it blank, that's fine!</p>
+    <div class="hist head"><span>Show</span><span>Role</span><span>Theatre / school</span><span>Year</span></div>
+    <div id="histrows"></div>
+    <button type="button" class="linkbtn" id="addhist">＋ Add another show</button>
+    <label class="field" style="margin-top:10px"><span class="lab">Training <span class="opt">— classes, lessons, degrees, coaches (optional)</span></span><textarea name="training" maxlength="1500"></textarea></label>
+  </div>
 
-        <div class="section-label">Stay in touch</div>
-        <label class="check full" style="margin-bottom:16px"><input type="checkbox" id="mailing" name="mailing_list"> <span>Add me to the mailing list for news &amp; future auditions</span></label>
-        <label class="field"><span class="lab">Anything else we should know? <span class="optional">(optional)</span></span>
-          <textarea name="notes" maxlength="800" placeholder="Questions, notes for the casting team…"></textarea></label>
-        <button class="btn btn-primary" type="submit" id="submit">Sign me in</button>
-      </form>
-    </div>`;
-  $("#f").addEventListener("submit", submit);
-  const mil = $("#military");
-  if(mil) mil.addEventListener("change", ()=>{
-    const wrap = $("#militaryDetailWrap");
-    const show = mil.value === "Yes";
-    wrap.hidden = !show;
-    if(!show) $("#military_detail").value = "";
-  });
-  wireAvailability();
-  document.querySelectorAll("input[name='shows']").forEach(c=>c.addEventListener("change",()=>renderRoles()));
+  <div class="card">
+    <div class="sec"><span class="n">5</span><h2>Skills</h2></div>
+    <p class="hint">Tick anything you can do.</p>
+    <div class="grid">${SKILLS.map(s=>box("skills",s,esc(s))).join("")}</div>
+    <div class="two" style="margin-top:14px">
+      <label class="field"><span class="lab">Vocal range <span class="opt">(if you sing)</span></span><select name="vocal_range">${RANGES.map(r=>`<option value="${esc(r)}">${r?esc(r):"—"}</option>`).join("")}</select></label>
+      <label class="field"><span class="lab">Other skills <span class="opt">— dance styles, instruments…</span></span><input name="skills_other" maxlength="800"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec"><span class="n">6</span><h2>Clothing sizes</h2></div>
+    <p class="hint">For costumes. Your best guess is fine — skip anything you don't know.</p>
+    <div class="three">
+      <label class="field"><span class="lab">Height</span><input name="sz_height" maxlength="40" placeholder="5′ 8″"></label>
+      <label class="field"><span class="lab">Shirt</span><select name="sz_shirt">${SHIRT.map(r=>`<option value="${esc(r)}">${r?esc(r):"—"}</option>`).join("")}</select></label>
+      <label class="field"><span class="lab">Pants <span class="opt">waist × length</span></span><input name="sz_pants" maxlength="40" placeholder="32 × 30"></label>
+      <label class="field"><span class="lab">Dress size</span><input name="sz_dress" maxlength="40" placeholder="e.g. 8"></label>
+      <label class="field"><span class="lab">Jacket / suit</span><input name="sz_jacket" maxlength="40" placeholder="e.g. 40R"></label>
+      <label class="field"><span class="lab">Shoe</span><input name="sz_shoe" maxlength="40" placeholder="e.g. Men's 10"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec"><span class="n">7</span><h2>Rehearsal conflicts</h2></div>
+    <p class="hint">Rehearsals are mostly weekday evenings. On the calendar, <b>tap the day(s) you can't make</b> — tap several at once if you like — then choose <b>busy all day</b> or <b>busy only at certain times</b>. It covers the rehearsal and performance dates for the shows you ticked.</p>
+    <label class="check full" style="margin-bottom:14px"><input type="checkbox" id="noconf"> <span>I have <b>no known conflicts</b></span></label>
+    <div id="confwrap">
+      <span class="lab">Every week <span class="opt">— times you can <b>never</b> rehearse (work, school, church…)</span></span>
+      <div class="weekly" id="weekly"></div>
+      <div style="height:18px"></div>
+      <span class="lab">Specific dates</span>
+      <div class="legend"><span><i style="background:var(--busy-all)"></i>Busy all day</span><span><i style="background:var(--busy-eve)"></i>Busy part of the day</span><span><i style="border:1.5px dashed var(--ink-soft)"></i>Has a weekly conflict</span><span><i style="background:var(--panel-2);border:1.5px solid var(--line)"></i>Free</span></div>
+      <div id="cal"></div>
+      <label class="field" style="margin-top:14px"><span class="lab">Anything else about your schedule? <span class="opt">(optional)</span></span><textarea name="conflict_notes" maxlength="800" placeholder="Vacations, work shifts that change, a date range you're away…"></textarea></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec"><span class="n">8</span><h2>Helping out</h2></div>
+    <p class="hint">Every show needs lots of hands. This doesn't affect casting.</p>
+    <span class="lab">If you're <b>not</b> cast, would you help with a production? <span class="req">*</span></span>
+    <div class="seg">${radio("help_if_not_cast","Yes","Yes")}${radio("help_if_not_cast","Maybe","Maybe")}${radio("help_if_not_cast","No","No")}</div>
+    <span class="lab">If you <b>are</b> cast, would you also help on a different show? <span class="opt">(e.g. cast in Peter Pan, help with Romeo &amp; Juliet)</span></span>
+    <div class="seg">${radio("help_if_cast","Yes","Yes")}${radio("help_if_cast","Maybe","Maybe")}${radio("help_if_cast","No","No")}</div>
+    <div id="helpshows" hidden>
+      <span class="lab">Which shows could you help with?</span>
+      <div class="grid" style="margin-bottom:14px">${sz.productions.map(p=>box("help_shows",p.name,esc(p.short||p.name))).join("")}</div>
+    </div>
+    <span class="lab">Jobs you'd enjoy <span class="opt">— tick as many as you like</span></span>
+    <div class="grid">${JOBS.map((j,i)=>box("jobs",j,esc(j),i===0?"full":"")).join("")}</div>
+  </div>
+
+  <div class="card">
+    <div class="sec"><span class="n">9</span><h2>Last few things</h2></div>
+    <div class="two">
+      <label class="field"><span class="lab">Emergency contact name</span><input name="emergency_name" maxlength="120"></label>
+      <label class="field"><span class="lab">Emergency contact phone</span><input name="emergency_phone" type="tel" inputmode="tel" maxlength="40"></label>
+    </div>
+    <label class="check full" style="margin-bottom:14px"><input type="checkbox" id="mailing"> <span>Add me to the mailing list for news &amp; future auditions</span></label>
+    <label class="field"><span class="lab">Anything else the casting team should know? <span class="opt">(optional)</span></span><textarea name="notes" maxlength="800"></textarea></label>
+    <div id="formmsg2"></div>
+    <button class="btn btn-primary" type="submit" id="submit">Sign me in</button>
+  </div>
+  </form>`;
+
+  // wiring
+  $("#minor").addEventListener("change",e=>{ $("#guardian").hidden=!e.target.checked; });
+  document.querySelectorAll("input[name='shows']").forEach(c=>c.addEventListener("change",()=>{ renderRoles(); calIdx=0; renderCal(); }));
   renderRoles([]);
+  const hr = $("#histrows"); for(let i=0;i<3;i++) addHist(hr);
+  $("#addhist").addEventListener("click",()=>addHist(hr, true));
+  document.querySelectorAll("input[name='help_if_cast']").forEach(r=>r.addEventListener("change",()=>{
+    $("#helpshows").hidden = !(r.checked && r.value!=="No"); }));
+  $("#noconf").addEventListener("change",e=>{ $("#confwrap").classList.toggle("dim", e.target.checked);
+    if(e.target.checked){ AV={weekly:{},dates:{}}; renderWeekly(); renderCal(); } });
+  renderWeekly(); renderCal();
+  $("#f").addEventListener("submit", submit);
 }
 
-// ── Rehearsal-availability controls (requirement A) ──────────────────────────
-function wireAvailability(){
-  conflictDates = [];
-  renderChips();
-  // weekday toggle chips
-  $("#weekdays").querySelectorAll(".day").forEach(lbl=>{
-    const cb = lbl.querySelector("input");
-    cb.addEventListener("change", ()=>{ lbl.classList.toggle("on", cb.checked); if(cb.checked) clearNone(); });
-  });
-  // add a specific conflict date
-  const add = ()=>{
-    const v = $("#confDate").value;
-    if(!v) return;
-    if(v < REH_START || v > REH_END){ flash("Pick a date between Aug 17 and Nov 21, 2026."); return; }
-    if(!conflictDates.includes(v)){ conflictDates.push(v); conflictDates.sort(); renderChips(); clearNone(); }
-  };
-  $("#addDate").addEventListener("click", add);
-  $("#confDate").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } });
-  // "no conflicts" clears & dims everything else
-  const none = $("#noConflicts");
-  none.addEventListener("change", ()=>{
-    const fields = $("#conflictFields");
-    fields.classList.toggle("dim", none.checked);
-    if(none.checked){
-      conflictDates = []; renderChips();
-      $("#weekdays").querySelectorAll("input").forEach(cb=>{ cb.checked=false; cb.closest(".day").classList.remove("on"); });
-      const cn = $("[name='conflict_notes']"); if(cn) cn.value="";
+function renderRoles(keep){
+  const bx = $("#rolebox"); if(!bx) return;
+  if(!keep) keep = Array.from(bx.querySelectorAll("input[name='roles']:checked")).map(c=>c.value);
+  const sz = season(), picked = pickedShows();
+  const prods = sz.productions.filter(p=>picked.includes(p.name));
+  const cb = (v,l)=>`<label class="check"><input type="checkbox" name="roles" value="${esc(v)}" ${keep.includes(v)?"checked":""}> <span>${esc(l)}</span></label>`;
+  let h = (sz.productions.length && !prods.length) ? `<p class="hint" style="font-style:italic">Tick a production above to see its characters.</p>` : "";
+  for(const p of prods) h += `<div class="rgh">${esc(p.name)}</div><div class="grid">${p.roles.map(r=>cb(r+" — "+p.short, r)).join("")}</div>`;
+  h += `<div class="grid" style="margin-top:10px">${cb(sz.any_role, sz.any_role).replace('class="check"','class="check full"')}</div>`;
+  bx.innerHTML = h;
+}
+
+function addHist(container, focus){
+  const row = document.createElement("div"); row.className="hist";
+  row.innerHTML = `<input data-h="show" maxlength="120" placeholder="Show"><input data-h="role" maxlength="120" placeholder="Role"><input data-h="company" maxlength="120" placeholder="Theatre / school"><input data-h="year" maxlength="12" inputmode="numeric" placeholder="Year">`;
+  container.appendChild(row); if(focus) row.querySelector("input").focus();
+}
+
+/* ---------- availability ---------- */
+function renderWeekly(){
+  const w = $("#weekly"); if(!w) return;
+  w.innerHTML = DAYS.map(d=>{ const v = AV.weekly[d]||[];
+    return `<span class="wd">${d}</span>
+      <button type="button" class="tog day ${v.includes("day")?"on":""}" data-wd="${d}" data-p="day">${v.includes("day")?"✕ ":""}Daytime</button>
+      <button type="button" class="tog eve ${v.includes("eve")?"on":""}" data-wd="${d}" data-p="eve">${v.includes("eve")?"✕ ":""}Evening</button>`; }).join("");
+  w.querySelectorAll(".tog").forEach(b=>b.addEventListener("click",()=>{
+    const d=b.dataset.wd, p=b.dataset.p; const v=new Set(AV.weekly[d]||[]);
+    v.has(p)?v.delete(p):v.add(p); if(v.size) AV.weekly[d]=[...v]; else delete AV.weekly[d];
+    clearNoConf(); renderWeekly(); renderCal(); }));
+}
+function calRange(){
+  const sz = season(); const picked = pickedShows();
+  let prods = sz.productions.filter(p=>picked.includes(p.name) && p.rehearse_from && p.rehearse_to);
+  if(!prods.length) prods = sz.productions.filter(p=>p.rehearse_from && p.rehearse_to);
+  const today = iso(new Date());
+  if(!prods.length){ const t=new Date(); const e=new Date(t.getFullYear(), t.getMonth()+6, 0); return {from:today, to:iso(e)}; }
+  let from = prods.map(p=>p.rehearse_from).sort()[0], to = prods.map(p=>p.rehearse_to).sort().slice(-1)[0];
+  if(from < today) from = today;
+  return { from, to };
+}
+function months(){
+  const {from,to} = calRange(); const out=[];
+  let d = new Date(from.slice(0,7)+"-01T00:00:00"); const end = new Date(to.slice(0,7)+"-01T00:00:00");
+  while(d<=end && out.length<24){ out.push(new Date(d)); d.setMonth(d.getMonth()+1); }
+  return out;
+}
+function renderCal(){
+  const c = $("#cal"); if(!c) return;
+  const ms = months(); if(calIdx>=ms.length) calIdx=ms.length-1; if(calIdx<0) calIdx=0;
+  const {from,to} = calRange();
+  const m = ms[calIdx]; const y=m.getFullYear(), mo=m.getMonth();
+  const first = new Date(y,mo,1), last = new Date(y,mo+1,0);
+  let cells = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="dow">${d}</div>`).join("");
+  for(let i=0;i<first.getDay();i++) cells += `<div class="d out"></div>`;
+  for(let day=1; day<=last.getDate(); day++){
+    const dt = new Date(y,mo,day), k = iso(dt);
+    const wdName = DAYS[(dt.getDay()+6)%7];
+    const v = AV.dates[k]; const wk = (AV.weekly[wdName]||[]).length>0;
+    const cls = v==="all" ? "all" : (Array.isArray(v) ? "part" : (wk?"wk":""));
+    const tag = v==="all" ? "ALL DAY" : (Array.isArray(v) ? (v.length===1 ? tShort(v[0][0])+"–"+tShort(v[0][1]) : v.length+" times") : "");
+    const inRange = k>=from && k<=to;
+    cells += `<button type="button" class="d ${cls} ${SELD.has(k)?"sel":""} ${inRange?"":"off"}" data-k="${k}" ${inRange?"":"disabled"} aria-pressed="${SELD.has(k)}" aria-label="${esc(dt.toDateString())}: ${esc(describe(v))}">${day}${tag?`<small>${esc(tag)}</small>`:""}</button>`;
+  }
+  const n = Object.keys(AV.dates).length;
+  c.innerHTML = `<div class="calnav"><button type="button" id="prevm" ${calIdx?"":"disabled"} aria-label="Previous month">‹</button>
+      <b>${esc(m.toLocaleDateString(undefined,{month:"long",year:"numeric"}))}</b>
+      <button type="button" id="nextm" ${calIdx<ms.length-1?"":"disabled"} aria-label="Next month">›</button></div>
+    <div class="cal">${cells}</div>
+    <div id="dbar"></div>
+    <div class="calsum">Month ${calIdx+1} of ${ms.length} — use › to see later months · ${n} date${n!==1?"s":""} marked${n?` · <button type="button" class="linkbtn" id="clrdates">clear all dates</button>`:""}</div>`;
+  $("#prevm").onclick=()=>{ calIdx--; renderCal(); };
+  $("#nextm").onclick=()=>{ calIdx++; renderCal(); };
+  const cl=$("#clrdates"); if(cl) cl.onclick=()=>{ if(confirm("Clear every date you've marked?")){ AV.dates={}; SELD.clear(); renderCal(); } };
+  c.querySelectorAll(".d[data-k]:not([disabled])").forEach(b=>b.addEventListener("click",()=>{
+    const k=b.dataset.k; SELD.has(k)?SELD.delete(k):SELD.add(k); renderCal(); }));
+  renderBar();
+}
+// Action bar for the selected day(s): busy all day, busy from–to, or free.
+function renderBar(){
+  const bar = $("#dbar"); if(!bar) return;
+  if(!SELD.size){ bar.innerHTML = `<p class="hint" style="margin:10px 0 0;text-align:center">👆 Tap a day (or several) to mark it.</p>`; return; }
+  const ks = [...SELD].sort();
+  const names = ks.map(k=>new Date(k+"T00:00:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}));
+  const cur = ks.length===1 ? `<div class="cur">Right now: ${esc(describe(AV.dates[ks[0]]))}</div>` : "";
+  const opt = (sel)=>TIMES.map(t=>`<option value="${t}" ${t===sel?"selected":""}>${tLabel(t)}</option>`).join("");
+  bar.innerHTML = `<div class="dbar">
+    <div class="t">${ks.length} day${ks.length!==1?"s":""} selected: ${esc(names.join(", "))}</div>${cur}
+    <div class="row"><button type="button" class="b all" id="setall">Busy ALL DAY</button></div>
+    <div class="row"><span style="font-weight:600">or busy only from</span>
+      <select id="tfrom" aria-label="Busy from">${opt("17:00")}</select><span>to</span>
+      <select id="tto" aria-label="Busy until">${opt("21:00")}</select>
+      <button type="button" class="b part" id="setpart">Add these times</button></div>
+    <div class="row" style="margin-bottom:0"><button type="button" class="b free" id="setfree">Mark free</button>
+      <button type="button" class="b link" id="setcancel">Cancel</button></div>
+  </div>`;
+  const done = ()=>{ SELD.clear(); clearNoConf(); renderCal(); };
+  $("#setall").onclick=()=>{ for(const k of ks) AV.dates[k]="all"; done(); };
+  $("#setfree").onclick=()=>{ for(const k of ks) delete AV.dates[k]; done(); };
+  $("#setcancel").onclick=()=>{ SELD.clear(); renderCal(); };
+  $("#setpart").onclick=()=>{
+    const a=$("#tfrom").value, b=$("#tto").value;
+    if(b<=a){ alert("The end time needs to be after the start time."); return; }
+    for(const k of ks){
+      let v = Array.isArray(AV.dates[k]) ? AV.dates[k].slice() : [];
+      v.push([a,b]); v.sort((x,y)=>x[0]<y[0]?-1:1);
+      const merged=[]; for(const r of v){ const L=merged[merged.length-1]; if(L && r[0]<=L[1]){ if(r[1]>L[1]) L[1]=r[1]; } else merged.push(r.slice()); }
+      AV.dates[k] = merged.length>6 ? merged.slice(0,6) : merged;
     }
-  });
+    done();
+  };
 }
-function clearNone(){ const n=$("#noConflicts"); if(n && n.checked){ n.checked=false; $("#conflictFields").classList.remove("dim"); } }
-function renderChips(){
-  const box = $("#dateChips"); if(!box) return;
-  box.innerHTML = conflictDates.map(d=>{
-    const dt = new Date(d+"T00:00:00");
-    const lbl = dt.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
-    return `<span class="chip">${esc(lbl)}<button type="button" data-d="${esc(d)}" aria-label="Remove">×</button></span>`;
-  }).join("");
-  box.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{
-    conflictDates = conflictDates.filter(x=>x!==b.dataset.d); renderChips();
-  }));
-}
-function flash(text){
-  const msg = $("#formmsg"); if(!msg) return;
-  msg.innerHTML = `<div class="msg warn">${esc(text)}</div>`;
-  msg.scrollIntoView({behavior:"smooth",block:"nearest"});
-}
+function clearNoConf(){ const n=$("#noconf"); if(n&&n.checked){ n.checked=false; $("#confwrap").classList.remove("dim"); } }
 
+/* ---------- submit ---------- */
+function fail(t, el){
+  const m = $("#formmsg2"); m.innerHTML = `<div class="msg err">${esc(t)}</div>`;
+  (el||m).scrollIntoView({behavior:"smooth", block:"center"}); if(el && el.focus) el.focus();
+}
 async function submit(e){
-  e.preventDefault();
-  if(submitting) return;
-  const fd = new FormData(e.target);
-  const noConf = !!($("#noConflicts") && $("#noConflicts").checked);
-  const weekdays = Array.from(document.querySelectorAll("input[name='wk']:checked")).map(c=>c.value);
-  const crew = Array.from(document.querySelectorAll("input[name='crew']:checked")).map(c=>c.value);
-  const body = { name:(fd.get("name")||"").trim(), email:(fd.get("email")||"").trim(),
-    phone:(fd.get("phone")||"").trim(), roles:fd.getAll("roles"), role:fd.getAll("roles").join("; "),
-    shows:fd.getAll("shows"),
-    military:(fd.get("military")||"").trim(), military_detail:(fd.get("military_detail")||"").trim(),
-    ensemble:(fd.get("ensemble")||"").trim(),
-    stage_experience:(fd.get("stage_experience")||"").trim(), training:(fd.get("training")||"").trim(),
-    conflict_none:noConf, conflict_weekdays:noConf?[]:weekdays, conflict_dates:noConf?[]:conflictDates.slice(),
-    conflict_notes:noConf?"":(fd.get("conflict_notes")||"").trim(),
-    crew_interests:crew,
-    emergency_name:(fd.get("emergency_name")||"").trim(), emergency_phone:(fd.get("emergency_phone")||"").trim(),
-    mailing_list: !!($("#mailing") && $("#mailing").checked),
-    notes:(fd.get("notes")||"").trim() };
-  const msg = $("#formmsg"); msg.innerHTML="";
-  if(!body.name){ msg.innerHTML=`<div class="msg err">Please enter your name.</div>`; return; }
-  if(!body.email && !body.phone){ msg.innerHTML=`<div class="msg err">Please add an email or phone number.</div>`; return; }
-  if(season().productions.length && !body.shows.length){ msg.innerHTML=`<div class="msg err">Please pick at least one production.</div>`; return; }
-  if(!body.role){ msg.innerHTML=`<div class="msg err">Please tick at least one character (or "${esc(season().any_role)}").</div>`; return; }
-  if(!body.ensemble){ msg.innerHTML=`<div class="msg err">Please tell us whether you're willing to be in the ensemble.</div>`; return; }
-  if(!noConf && !weekdays.length && !conflictDates.length && !body.conflict_notes){
-    msg.innerHTML=`<div class="msg err">Please list any rehearsal conflicts — or check "I have no known conflicts."</div>`; return; }
-  submitting=true;
-  const btn = $("#submit"); btn.disabled=true; btn.innerHTML=`<span class="spin"></span>Signing you in…`;
+  e.preventDefault(); if(submitting) return;
+  const f = e.target, fd = new FormData(f), g = k=>(fd.get(k)||"").trim();
+  const roles = fd.getAll("roles"), noConf = $("#noconf").checked;
+  const history = Array.from(document.querySelectorAll("#histrows .hist")).map(r=>{
+    const o={}; r.querySelectorAll("input").forEach(i=>o[i.dataset.h]=i.value.trim()); return o; }).filter(o=>o.show||o.role);
+  const body = {
+    name:g("name"), email:g("email"), phone:g("phone"), pronouns:g("pronouns"),
+    minor:$("#minor").checked, guardian_name:g("guardian_name"), guardian_phone:g("guardian_phone"),
+    shows:fd.getAll("shows"), roles, role:roles.join("; "), ensemble:g("ensemble"),
+    piece_monologue:g("piece_monologue"), piece_song:g("piece_song"),
+    history, training:g("training"),
+    skills:fd.getAll("skills"), vocal_range:g("vocal_range"), skills_other:g("skills_other"),
+    sizes:{ height:g("sz_height"), shirt:g("sz_shirt"), pants:g("sz_pants"), dress:g("sz_dress"), jacket:g("sz_jacket"), shoe:g("sz_shoe") },
+    conflict_none:noConf, avail:noConf?{weekly:{},dates:{}}:AV, conflict_notes:noConf?"":g("conflict_notes"),
+    help_if_not_cast:g("help_if_not_cast"), help_if_cast:g("help_if_cast"), help_shows:fd.getAll("help_shows"),
+    crew_interests:fd.getAll("jobs"),
+    emergency_name:g("emergency_name"), emergency_phone:g("emergency_phone"),
+    mailing_list:$("#mailing").checked, notes:g("notes"),
+  };
+  if(!body.name) return fail("Please enter your name.", f.name);
+  if(!body.email && !body.phone) return fail("Please add a phone number or email.", f.phone);
+  if(body.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email)) return fail("That email address looks off — please check it.", f.email);
+  if(body.minor && (!body.guardian_name || !body.guardian_phone)) return fail("Please add a parent or guardian's name and phone.", f.guardian_name);
+  if(season().productions.length && !body.shows.length) return fail("Please tick at least one production (section 2).", document.querySelector("input[name='shows']"));
+  if(!roles.length) return fail(`Please tick at least one character, or “${season().any_role}” (section 2).`, $("#rolebox"));
+  if(!body.ensemble) return fail("Please answer the ensemble question (section 2).", document.querySelector("input[name='ensemble']"));
+  const anyConf = Object.keys(AV.dates).length || Object.keys(AV.weekly).length || body.conflict_notes;
+  if(!noConf && !anyConf) return fail("Please mark your conflicts on the calendar — or tick “I have no known conflicts” (section 7).", $("#noconf"));
+  if(!body.help_if_not_cast) return fail("Please answer whether you'd help if not cast (section 8).", document.querySelector("input[name='help_if_not_cast']"));
+  submitting = true; const btn=$("#submit"); btn.disabled=true; btn.innerHTML=`<span class="spin"></span>Signing you in…`;
   try{
     const r = await fetch("/api/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const j = await r.json().catch(()=>({}));
-    if(!r.ok){
-      submitting=false;
-      msg.innerHTML=`<div class="msg err">${esc(j.error||"Something went wrong. Please try again.")}</div>`;
-      btn.disabled=false; btn.innerHTML="Sign me in";
-      return;
-    }
-    ticket(body, j);
-  }catch(err){
     submitting=false;
-    msg.innerHTML=`<div class="msg err">Network problem — check your connection and try again.</div>`;
-    btn.disabled=false; btn.innerHTML="Sign me in";
-  }
+    if(!r.ok){ btn.disabled=false; btn.textContent="Sign me in"; return fail(j.error||"Something went wrong. Please try again."); }
+    ticket(body);
+  }catch(err){ submitting=false; btn.disabled=false; btn.textContent="Sign me in"; fail("Network problem — check the connection and try again."); }
 }
 
-function ticket(body,j){
-  submitting=false; mode="ticket";
-  app.innerHTML = `
-    <div class="card ticket">
-      <div class="stamp">✓</div>
-      <h2>You're signed in</h2>
-      <div class="big">${esc(body.name)}</div>
-      ${body.roles&&body.roles.length?`<div><span class="role">Reading for: ${body.roles.map(esc).join(" · ")}</span></div>`:""}
-      <div class="lead-hint" style="margin:18px 0 0">Thanks! Have a seat — the casting team has your information. Break a leg!</div>
-      <button class="btn btn-primary" id="again" style="margin-top:18px">Sign in the next person</button>
-    </div>`;
-  $("#again").addEventListener("click",()=>{ renderForm(); window.scrollTo({top:0,behavior:"smooth"}); });
+function ticket(body){
+  window.scrollTo({top:0});
+  app.innerHTML = `<div class="card ticket">
+    <div class="stamp">✓</div><h2>You're signed in!</h2>
+    <div class="big">${esc(body.name)}</div>
+    <p class="hint" style="margin:8px 0 0">Thank you — have a seat and the casting team will call you. Break a leg!</p>
+    <p class="hint" style="margin:14px 0 0">Please hand the device back to the sign-in table.</p>
+    <button class="btn btn-primary" id="next" style="margin-top:18px">Next person</button>
+  </div>`;
+  $("#next").addEventListener("click", renderForm);
+  // Shared device: clear this person's answers automatically after 30 seconds.
+  resetTimer = setTimeout(renderForm, 30000);
 }
 
-// Load event details once (form works even if this fails), then render.
 load().then(renderForm);
 </script>
 </body>
