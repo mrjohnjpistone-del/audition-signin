@@ -144,7 +144,15 @@
   .gate{max-width:400px; margin:8vh auto 0}
   .gate h1{text-align:center; margin-bottom:6px}
   .gate p{text-align:center; color:var(--ink-soft); font-size:14px; margin:0 0 18px}
-  input,textarea,select{width:100%; font:inherit; color:inherit; background:var(--panel-2); border:1.5px solid var(--line); border-radius:10px; padding:12px 14px; -webkit-appearance:none}
+  .selbox{display:inline-flex; vertical-align:-3px; margin-right:8px; cursor:pointer}
+  .selbox input{width:20px; height:20px; margin:0; padding:0; accent-color:var(--wine); -webkit-appearance:auto; appearance:auto; cursor:pointer}
+  .row:has(.selbox input:checked), .ci:has(.selbox input:checked){border-color:var(--gold); box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 35%,transparent)}
+  .mailbar{display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:16px}
+  .mailbar .mb-t{font-weight:700; width:100%}
+  .mailbar .mb-h{color:var(--ink-soft); font-size:13px; width:100%; margin-top:-4px}
+  .mailbar select{width:auto; padding:9px 12px; font-size:14px}
+  .mailbar .off{opacity:.45; pointer-events:none}
+  input:not([type=checkbox]):not([type=radio]),textarea,select{width:100%; font:inherit; color:inherit; background:var(--panel-2); border:1.5px solid var(--line); border-radius:10px; padding:12px 14px; -webkit-appearance:none}
   input:focus,textarea:focus{outline:none; border-color:var(--gold); box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 22%,transparent)}
   label.field{display:block; margin-bottom:14px}
   label.field .lab{display:block; font-size:13px; font-weight:600; margin-bottom:6px}
@@ -224,6 +232,59 @@ function mailHref(to, bccList){
   if(bccList && bccList.length) q.push("bcc="+encodeURIComponent(bccList.join(",")));
   q.push("subject="+encodeURIComponent(subj), "body="+encodeURIComponent(body));
   return "mailto:"+encodeURIComponent(to||"")+"?"+q.join("&");
+}
+// ── Pick-who-to-email ──────────────────────────────────────────────────────
+// SEL holds lowercase email addresses; it survives the 12-second auto-refresh.
+const SEL = new Set();
+function selBox(email, name){
+  if(!email) return "";
+  const k = email.toLowerCase();
+  return `<label class="selbox" title="Tick to include ${esc(name)} in the email"><input type="checkbox" data-sel="${esc(k)}" ${SEL.has(k)?"checked":""}></label>`;
+}
+// Everyone with an email: booked sign-ups (upcoming and past) + walk-in sign-ins.
+function allPeople(){
+  const out = [];
+  for(const s of (STATE&&STATE.slots)||[]) if(s.signup&&s.signup.email) out.push({email:s.signup.email.toLowerCase(), shows:s.signup.shows||[], role:s.signup.role||"", kind:"booked", day:dayKey(s.slot_local)});
+  for(const c of (STATE&&STATE.checkins)||[]) if(c.email) out.push({email:c.email.toLowerCase(), shows:c.shows||[], role:c.role||"", kind:"walkin", day:String(c.created_at||"").slice(0,10)});
+  return out;
+}
+function inProduction(p, prod){ return p.shows.includes(prod.name) || p.role.includes(" — "+prod.short); }
+function updateMailBar(){
+  const n = SEL.size, a = $("#mailsel"), cp = $("#mailcopy"), cl = $("#mailclear");
+  if(!a) return;
+  a.textContent = `✉ Email selected (${n})`;
+  a.href = n ? mailHref("", [...SEL]) : "#";
+  for(const el of [a,cp,cl]) el.classList.toggle("off", !n);
+  root.querySelectorAll("[data-sel]").forEach(c=>{ c.checked = SEL.has(c.dataset.sel); });
+}
+function mailBarHtml(){
+  const prods = ((STATE&&STATE.season)||{productions:[]}).productions||[];
+  return `<div class="card mailbar">
+    <div class="mb-t">✉ Email registrants</div>
+    <div class="mb-h">Tick the box next to anyone below, or add a group in one click. Then press “Email selected” — addresses go in BCC so people don't see each other.</div>
+    ${prods.length?`<select id="mailprod"><option value="">＋ Add everyone auditioning for…</option>${prods.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join("")}</select>`:""}
+    <button class="btn small" id="mailup">＋ Everyone booked (upcoming)</button>
+    <button class="btn small" id="mailwalk">＋ All walk-in sign-ins</button>
+    <button class="btn small" id="mailclear">Clear</button>
+    <span style="flex:1"></span>
+    <button class="btn small" id="mailcopy">⧉ Copy addresses</button>
+    <a class="btn primary" id="mailsel" href="#">✉ Email selected (0)</a>
+  </div>`;
+}
+function wireMailBar(upKeys){
+  // drop ticks for people who were removed since
+  const live = new Set(allPeople().map(p=>p.email)); for(const e of [...SEL]) if(!live.has(e)) SEL.delete(e);
+  root.querySelectorAll("[data-sel]").forEach(c=>c.addEventListener("change",()=>{ c.checked?SEL.add(c.dataset.sel):SEL.delete(c.dataset.sel); updateMailBar(); }));
+  const ps = $("#mailprod");
+  if(ps) ps.addEventListener("change",()=>{ const prod=STATE.season.productions[+ps.value]; if(prod){ let n=0;
+    for(const p of allPeople()) if(inProduction(p,prod) && !SEL.has(p.email)){ SEL.add(p.email); n++; }
+    toast(`Added ${n} for ${prod.short}`); } ps.value=""; updateMailBar(); });
+  $("#mailup").addEventListener("click",()=>{ for(const p of allPeople()) if(p.kind==="booked" && upKeys.includes(p.day)) SEL.add(p.email); updateMailBar(); });
+  $("#mailwalk").addEventListener("click",()=>{ for(const p of allPeople()) if(p.kind==="walkin") SEL.add(p.email); updateMailBar(); });
+  $("#mailclear").addEventListener("click",()=>{ SEL.clear(); updateMailBar(); });
+  $("#mailcopy").addEventListener("click",()=>{ const t=[...SEL].join(", ");
+    navigator.clipboard.writeText(t).then(()=>toast(`Copied ${SEL.size} address${SEL.size!==1?"es":""}`)).catch(()=>prompt("Copy these addresses:", t)); });
+  updateMailBar();
 }
 async function api(path, opts={}){
   opts.headers = Object.assign({"x-staff-key":KEY}, opts.headers||{});
@@ -305,7 +366,7 @@ function renderRoster(){
           body += `<div class="row">
             <div class="time"><div class="t">${esc(fmtTime(s.slot_local))}</div><div class="d">${s.duration_min} min</div></div>
             <div class="who">
-              <div class="name">${g.email?`<a href="${esc(mailHref(g.email))}" title="Email ${esc(g.name)}">✉ ${esc(g.name)}</a>`:esc(g.name)}</div>
+              <div class="name">${selBox(g.email,g.name)}${g.email?`<a href="${esc(mailHref(g.email))}" title="Email ${esc(g.name)}">✉ ${esc(g.name)}</a>`:esc(g.name)}</div>
               ${contacts.length?`<div class="contact">${contacts.join(" · ")}</div>`:`<div class="contact" style="color:var(--err)">no contact info</div>`}
               ${g.shows&&g.shows.length?`<div class="role"><b>Productions:</b> ${g.shows.map(esc).join(" · ")}</div>`:""}
               ${g.role?`<div class="role"><b>Reading for:</b> ${esc(g.role)}</div>`:""}
@@ -364,7 +425,8 @@ function renderRoster(){
       return `<div class="ci">
         <div class="ci-top">
           <div>
-            <div class="ci-name">${esc(g.name)}</div>
+            <div class="ci-name">${selBox(g.email,g.name)}${esc(g.name)}</div>
+            ${g.shows&&g.shows.length?`<div class="ci-contact"><b>Productions:</b> ${g.shows.map(esc).join(" · ")}</div>`:""}
             ${contacts.length?`<div class="ci-contact">${contacts.join(" · ")}</div>`:`<div class="ci-contact" style="color:var(--err)">no contact info</div>`}
             ${g.mailing_list?`<span class="ci-mail">✉ Mailing list</span>`:""}
           </div>
@@ -402,10 +464,11 @@ function renderRoster(){
       <button class="btn" id="sharein">🎭 Copy sign-in link</button>
       <button class="btn" id="csv">⬇ Export CSV</button>
       <button class="btn" id="edit">✎ Edit event</button>
-      ${upEmails.length?`<a class="btn" id="mailall" href="${esc(mailHref("", upEmails))}">✉ Email everyone signed up (${upEmails.length})</a>`:""}
       <button class="btn" id="rekey">🔑 Change key</button>
     </div>
+    ${mailBarHtml()}
     ${body}`;
+  wireMailBar(upDays);
 
   $("#add").addEventListener("click", modalAdd);
   $("#share").addEventListener("click", shareLink);
