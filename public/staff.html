@@ -413,7 +413,7 @@ function renderRoster(){
     for(const k of orderedDays){
       if(k===pastDays[0]) body += `<details class="past"><summary>Past auditions (${pastDays.length} day${pastDays.length!==1?"s":""}) — saved, tap to view</summary>`;
       const bcount = byDay[k].filter(s=>s.signup).length;
-      body += `<div class="daygroup"><div class="dayhdr">${esc(fmtDay(k+"T00:00"))} <span class="count">${bcount}/${byDay[k].length} booked</span><button class="btn small" data-editday="${esc(k)}">✎ Change date</button></div>`;
+      body += `<div class="daygroup"><div class="dayhdr">${esc(fmtDay(k+"T00:00"))} <span class="count">${bcount}/${byDay[k].length} booked</span>${k>=todayKey?`<button class="btn small" data-addday="${esc(k)}">＋ Add times</button>`:""}<button class="btn small" data-editday="${esc(k)}">✎ Change date</button></div>`;
       for(const s of byDay[k]){
         const g = s.signup;
         if(g){
@@ -529,7 +529,7 @@ function renderRoster(){
       <div class="tile open"><div class="n">${open}</div><div class="l">Open</div></div>
     </div>
     <div class="toolbar">
-      <button class="btn primary" id="add">＋ Add slots</button>
+      <button class="btn primary" id="add">＋ Add time slots</button>
       <button class="btn" id="share">🔗 Copy sign-up link</button>
       <button class="btn" id="sharein">🎭 Copy sign-in link</button>
       <button class="btn" id="csv">⬇ Export CSV</button>
@@ -540,7 +540,8 @@ function renderRoster(){
     ${body}`;
   wireMailBar(upDays);
 
-  $("#add").addEventListener("click", modalAdd);
+  $("#add").addEventListener("click", ()=>modalAdd());
+  root.querySelectorAll("[data-addday]").forEach(b=>b.addEventListener("click",()=>modalAdd(b.dataset.addday)));
   $("#share").addEventListener("click", shareLink);
   $("#sharein").addEventListener("click", shareSigninLink);
   $("#csv").addEventListener("click", exportCsv);
@@ -639,26 +640,37 @@ function openModal(html){
   document.addEventListener("keydown",onkey);
   return { scrim, close };
 }
-function modalAdd(){
-  const today = STATE.slots&&STATE.slots[0] ? dayKey(STATE.slots[0].slot_local) : "";
+// Opens ready to continue the day: starts when its last slot ends, same slot length.
+// With no day given, uses the next upcoming audition day.
+function modalAdd(dayArg){
+  const now = new Date(), nowKey = now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+  const days = [...new Set((STATE.slots||[]).map(s=>dayKey(s.slot_local)))].sort();
+  const day = dayArg || days.find(k=>k>=nowKey) || nowKey;
+  const mins = t=>{ const [h,m]=t.split(":").map(Number); return h*60+m; };
+  const hhmm = n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+  const ds = (STATE.slots||[]).filter(s=>dayKey(s.slot_local)===day).sort((a,b)=>a.slot_local<b.slot_local?-1:1);
+  const last = ds[ds.length-1];
+  const startAt = last ? Math.min(mins(last.slot_local.split("T")[1])+last.duration_min, 23*60) : 18*60;
+  const endAt = Math.min(startAt+60, 23*60+59);
   const m = openModal(`
     <h3>Add audition slots</h3>
-    <p class="mhint">Generate a run of back-to-back slots for one day. Times are the venue's local time — exactly what everyone sees.</p>
+    <p class="mhint">Set the new start and end time and the slots are made for you. They open on the sign-up form right away; existing bookings are not touched. Times are the venue's local time — exactly what everyone sees.</p>
     <div id="amsg"></div>
-    <label class="field"><span class="lab">Date</span><input id="a_date" type="date" value="${esc(today)}"></label>
+    <label class="field"><span class="lab">Date</span><input id="a_date" type="date" min="${nowKey}" value="${esc(day)}"></label>
     <div class="grid2">
-      <label class="field"><span class="lab">Start time</span><input id="a_start" type="time" value="18:00"></label>
-      <label class="field"><span class="lab">End time</span><input id="a_end" type="time" value="21:00"></label>
+      <label class="field"><span class="lab">Start time</span><input id="a_start" type="time" value="${hhmm(startAt)}"></label>
+      <label class="field"><span class="lab">End time</span><input id="a_end" type="time" value="${hhmm(endAt)}"></label>
     </div>
-    <label class="field"><span class="lab">Minutes per slot</span><input id="a_dur" type="number" min="1" max="240" value="10"></label>
+    <label class="field"><span class="lab">Minutes per slot</span><input id="a_dur" type="number" min="1" max="240" value="${last?last.duration_min:10}"></label>
     <div class="modal-actions">
       <button class="btn" id="a_cancel">Cancel</button>
-      <button class="btn primary" id="a_go">Generate slots</button>
+      <button class="btn primary" id="a_go">Add these times</button>
     </div>`);
   $("#a_cancel").addEventListener("click", m.close);
   $("#a_go").addEventListener("click", async ()=>{
     const date=$("#a_date").value, start=$("#a_start").value, end=$("#a_end").value, duration_min=parseInt($("#a_dur").value,10);
     if(!date||!start||!end){ $("#amsg").innerHTML=`<div class="msg err">Fill in date, start and end.</div>`; return; }
+    if(date<nowKey){ $("#amsg").innerHTML=`<div class="msg err">That date has already passed. Pick an upcoming date.</div>`; return; }
     try{
       const j = await api("/api/staff/slots",{method:"POST",body:{date,start,end,duration_min}});
       m.close(); toast(`Added ${j.created} slot${j.created!==1?"s":""}${j.skipped?` (${j.skipped} already existed)`:""}`); refresh();
