@@ -718,6 +718,8 @@ function modalEditRow(slotId){
   $("#r_go").addEventListener("click", async ()=>{
     const date=$("#r_date").value, time=$("#r_time").value, dur=parseInt($("#r_dur").value,10);
     if(!date||!time){ $("#rmsg").innerHTML=`<div class="msg err">Date and time are both required.</div>`; return; }
+    // Guard against picking AM by mistake (e.g. 12:30 AM instead of 12:30 PM).
+    if(time<"06:00" && !confirm(`That is ${fmtTime(date+"T"+time)} — in the middle of the night. Save it anyway?\n\nPress Cancel and change AM to PM if you meant the afternoon.`)) return;
     try{
       await api("/api/staff/slots/"+encodeURIComponent(slotId),{method:"PATCH",body:{slot_local:date+"T"+time, duration_min:dur}});
       if(g){

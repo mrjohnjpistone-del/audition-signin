@@ -594,8 +594,14 @@ const server = http.createServer(async (req, res) => {
         if (b.slot_local !== undefined) {
           const loc = s(b.slot_local, 16);
           if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(loc)) return sendJson(res, 400, { error: 'Bad date/time format.' });
-          if (store.slots.some((x) => x.id !== id && x.slot_local === loc))
-            return sendJson(res, 409, { error: 'Another slot is already at that exact date and time.' });
+          // Moving onto an existing time: if that slot is open, this slot takes its place
+          // (the open duplicate is removed). Only a time someone has booked blocks the move.
+          const clash = store.slots.find((x) => x.id !== id && x.slot_local === loc);
+          if (clash) {
+            const who = store.signups.find((g) => g.slot_id === clash.id);
+            if (who) return sendJson(res, 409, { error: `That time is already booked by ${who.name}. Move or cancel them first.` });
+            store.slots = store.slots.filter((x) => x.id !== clash.id);
+          }
           slot.slot_local = loc;
         }
         if (b.duration_min !== undefined)
