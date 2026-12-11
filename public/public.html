@@ -94,6 +94,7 @@
   .msg.warn{background:#f4ead2; color:#8a6a1f}
   @media (prefers-color-scheme:dark){ .msg.warn{background:#2c2318; color:#e0b878} }
   :root[data-theme="dark"] .msg.warn{background:#2c2318; color:#e0b878}
+  .fullnote{background:#7a1f2b; color:#fff; font-weight:800; font-size:18px; line-height:1.45; border-radius:12px; padding:16px 18px; margin-bottom:18px; box-shadow:0 4px 14px rgba(122,31,43,.3)}
   .empty{text-align:center; color:var(--ink-soft); padding:26px 10px}
   .avail{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:-4px 0 18px; font-size:13px; color:var(--ink-soft)}
   .live{display:inline-flex; align-items:center; gap:7px}
@@ -248,7 +249,7 @@ function renderForm(){
         <span class="live"><span class="dot"></span> Live availability</span>
         <span id="openct">${open} of ${total} time${total!==1?"s":""} open</span>
       </div>
-      ${open?"":`<div class="msg warn">All audition times are full. Join the waiting list below and we'll do our best to fit you in — we'll contact you if a time opens up.</div>`}
+      ${open?"":`<div class="fullnote">⏳ All audition times are full. Join the waiting list below and we'll do our best to fit you in — we'll contact you if a time opens up.</div>`}
       <div id="formmsg"></div>
       <form id="f" autocomplete="on">
         <label class="field"><span class="lab">Audition time <span class="req">*</span></span>
