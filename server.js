@@ -160,12 +160,12 @@ function readText(req, cap) {
     req.on('error', reject);
   });
 }
-function readBody(req) {
+function readBody(req, max = 65536) {
   return new Promise((resolve, reject) => {
     let data = '', size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > 65536) { reject(new Error('too large')); req.destroy(); return; }
+      if (size > max) { reject(new Error('too large')); req.destroy(); return; }
       data += c;
     });
     req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
@@ -303,7 +303,7 @@ function sendFile(res, file, type) {
 const server = http.createServer(async (req, res) => {
   // Security headers on everything. CSP is same-origin only + inline (pages are self-contained).
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'");
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'self'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -372,7 +372,9 @@ const server = http.createServer(async (req, res) => {
     if (method === 'POST' && p === '/api/checkin') {
       if (!allowCheckin(clientIp(req)))
         return sendJson(res, 429, { error: 'Too many sign-ins from this network right now. Please wait a moment and try again.' });
-      const b = await readBody(req);
+      let b;
+      try { b = await readBody(req, 4 * 1024 * 1024); } // room for the photo
+      catch (e) { return sendJson(res, 413, { error: 'That photo is too large. Please retake it and try again.' }); }
       const name = s(b.name, 120), email = s(b.email, 160), phone = s(b.phone, 40),
             role = s(b.role, 1500), notes = s(b.notes, 800);
       let military = s(b.military, 10); military = military === 'Yes' ? 'Yes' : military === 'No' ? 'No' : '';
@@ -416,8 +418,24 @@ const server = http.createServer(async (req, res) => {
       if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone so staff can reach you.' });
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return sendJson(res, 400, { error: 'That email address looks off — please check it.' });
 
+      // Optional photo / selfie: a JPEG data URL, resized in the browser. Stored as its
+      // own file on the disk (keeps auditions.json small); staff fetch it by sign-in id.
+      const ciId = uuid();
+      let has_photo = false;
+      if (typeof b.photo === 'string' && b.photo.startsWith('data:image/jpeg;base64,')) {
+        const buf = Buffer.from(b.photo.slice(23), 'base64');
+        if (buf.length > 100 && buf.length <= 3 * 1024 * 1024 && buf[0] === 0xff && buf[1] === 0xd8) {
+          try {
+            const dir = path.join(DATA_DIR, 'photos');
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, ciId + '.jpg'), buf);
+            has_photo = true;
+          } catch (e) { console.error('photo write failed:', e.message); }
+        }
+      }
+
       store.checkins.push({
-        id: uuid(), name, email: email || null, phone: phone || null, shows, role: role || null,
+        id: ciId, has_photo, name, email: email || null, phone: phone || null, shows, role: role || null,
         military, military_detail: military_detail || null,
         ensemble: ensemble || null, stage_experience: stage_experience || null, training: training || null,
         conflict_none, conflict_weekdays, conflict_dates, conflict_notes: conflict_notes || null,
@@ -525,7 +543,7 @@ const server = http.createServer(async (req, res) => {
             conflict_dates: c.conflict_dates || [], conflict_notes: c.conflict_notes || null,
             crew_interests: c.crew_interests || [], emergency_name: c.emergency_name || null,
             emergency_phone: c.emergency_phone || null, mailing_list: !!c.mailing_list,
-            notes: c.notes || null, created_at: c.created_at,
+            notes: c.notes || null, created_at: c.created_at, has_photo: !!c.has_photo,
             pronouns: c.pronouns || null, minor: !!c.minor, guardian_name: c.guardian_name || null,
             guardian_phone: c.guardian_phone || null, piece_monologue: c.piece_monologue || null,
             piece_song: c.piece_song || null, history: c.history || [], skills: c.skills || [],
@@ -662,8 +680,19 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
 
+      // A walk-in's photo (staff only; the key comes in the query string for <img src>).
+      if (method === 'GET' && p.startsWith('/api/staff/photo/')) {
+        const id = p.slice('/api/staff/photo/'.length).replace(/[^a-z0-9-]/gi, '');
+        let buf;
+        try { buf = fs.readFileSync(path.join(DATA_DIR, 'photos', id + '.jpg')); }
+        catch (e) { return sendJson(res, 404, { error: 'No photo.' }); }
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+        return res.end(buf);
+      }
+
       if (method === 'DELETE' && p.startsWith('/api/staff/checkins/')) {
         const id = decodeURIComponent(p.slice('/api/staff/checkins/'.length));
+        try { fs.unlinkSync(path.join(DATA_DIR, 'photos', id.replace(/[^a-z0-9-]/gi, '') + '.jpg')); } catch (e) { /* none */ }
         const before = store.checkins.length;
         store.checkins = store.checkins.filter((c) => c.id !== id);
         save();

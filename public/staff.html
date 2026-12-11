@@ -175,6 +175,7 @@
   .toast.show{opacity:1; transform:translateX(-50%) translateY(-4px)}
   @media (max-width:560px){ .tiles{gap:8px} .tile{padding:12px} .tile .n{font-size:26px} .row{flex-wrap:wrap} .row .time{width:auto} .grid2{grid-template-columns:1fr} .actions{width:100%; justify-content:flex-end} }
   @media (prefers-reduced-motion:reduce){ .dot{animation:none} }
+.ci-photo{width:96px;height:120px;object-fit:cover;border-radius:10px;border:1px solid rgba(0,0,0,.15);margin-right:14px;flex:none;display:block}
 </style>
 </head>
 <body>
@@ -491,9 +492,10 @@ function renderRoster(){
         const em = [g.emergency_name?esc(g.emergency_name):"", g.emergency_phone?`<a href="tel:${esc(g.emergency_phone)}">${esc(g.emergency_phone)}</a>`:""].filter(Boolean).join(" · ");
         rows.push([`Emergency`, em]);
       }
+      const photo = g.has_photo ? `<a href="/api/staff/photo/${esc(g.id)}?key=${encodeURIComponent(KEY)}" target="_blank" title="Open full photo"><img class="ci-photo" loading="lazy" alt="Photo of ${esc(g.name)}" src="/api/staff/photo/${esc(g.id)}?key=${encodeURIComponent(KEY)}"></a>` : "";
       return `<div class="ci">
         <div class="ci-top">
-          <div>
+          ${photo}<div style="flex:1;min-width:0">
             <div class="ci-name">${selBox(g.email,g.name)}${esc(g.name)}</div>
             ${g.shows&&g.shows.length?`<div class="ci-contact"><b>Productions:</b> ${g.shows.map(esc).join(" · ")}</div>`:""}
             ${contacts.length?`<div class="ci-contact">${contacts.join(" · ")}</div>`:`<div class="ci-contact" style="color:var(--err)">no contact info</div>`}

@@ -131,6 +131,15 @@
   .spin{display:inline-block; width:16px; height:16px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:sp .7s linear infinite; vertical-align:-3px; margin-right:8px}
   @keyframes sp{to{transform:rotate(360deg)}}
   .foot{text-align:center; color:var(--ink-soft); font-size:12px; margin-top:12px}
+  .photobox{display:flex; gap:14px; align-items:center; flex-wrap:wrap; border:2px dashed var(--line); border-radius:14px; padding:14px; background:var(--panel)}
+  .photobox.has{border-style:solid; border-color:var(--wine)}
+  .photobox img{width:110px; height:138px; object-fit:cover; border-radius:10px; flex:none}
+  .photobox .ph-empty{width:110px; height:138px; border-radius:10px; flex:none; display:grid; place-items:center; font-size:40px; background:color-mix(in srgb,var(--line) 45%,transparent)}
+  .photobox .pbtns{display:flex; flex-direction:column; gap:8px; flex:1; min-width:180px}
+  .btn-ghost{background:transparent; border:1px solid var(--line); color:var(--ink)}
+  .cam{position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:16px}
+  .cam video{max-width:min(92vw,640px); max-height:70vh; border-radius:14px; transform:scaleX(-1); background:#000}
+  .cam .row{display:flex; gap:10px; width:min(92vw,640px)}
 </style>
 </head>
 <body>
@@ -165,7 +174,58 @@ function tShort(t){ let [h,m]=t.split(":").map(Number); if(h===24) return "12a";
 // AV.dates[k] = "all"  or  [["17:00","19:30"], ...]
 function describe(v){ if(v==="all") return "Busy all day"; if(Array.isArray(v)) return "Busy "+v.map(r=>tLabel(r[0])+"–"+tLabel(r[1])).join(", "); return "Free"; }
 
-let DATA = null, submitting = false, resetTimer = null;
+let DATA = null, submitting = false, resetTimer = null, PHOTO = null, photoNagged = false;
+
+/* ---------- photo / selfie ---------- */
+// Phones/tablets: the native camera (front-facing). Computers: a live webcam window.
+// Either way the picture is shrunk in the browser to a small JPEG before it is sent.
+function shrinkToJpeg(src, w, h){
+  const max = 900, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.round(w*k); c.height = Math.round(h*k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.82);
+}
+function setPhoto(url){
+  PHOTO = url; $("#phprev").src = url; $("#phprev").hidden = false; $("#phempty").hidden = true;
+  $("#photobox").classList.add("has"); $("#phtake").textContent = "📷 Retake photo";
+}
+function pickFile(useCamera){
+  const inp = $("#phfile");
+  if(useCamera) inp.setAttribute("capture","user"); else inp.removeAttribute("capture");
+  inp.value = ""; inp.click();
+}
+function fileChosen(e){
+  const file = e.target.files && e.target.files[0]; if(!file) return;
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = ()=>{ setPhoto(shrinkToJpeg(img, img.naturalWidth, img.naturalHeight)); URL.revokeObjectURL(url); };
+  img.onerror = ()=>{ URL.revokeObjectURL(url); alert("That file couldn't be opened as a picture. Please try another."); };
+  img.src = url;
+}
+async function openWebcam(){
+  let stream;
+  try{ stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user", width:{ideal:1280}}, audio:false}); }
+  catch(err){ return pickFile(true); } // no camera / permission denied: fall back to choosing a file
+  const ov = document.createElement("div"); ov.className = "cam";
+  ov.innerHTML = `<video autoplay playsinline muted></video>
+    <div class="row"><button type="button" class="btn btn-ghost" id="camx" style="color:#fff;border-color:#fff8">Cancel</button>
+    <button type="button" class="btn btn-primary" id="camsnap">📸 Take picture</button></div>`;
+  document.body.appendChild(ov);
+  const v = ov.querySelector("video"); v.srcObject = stream;
+  const close = ()=>{ stream.getTracks().forEach(t=>t.stop()); ov.remove(); };
+  ov.querySelector("#camx").onclick = close;
+  ov.querySelector("#camsnap").onclick = ()=>{
+    if(!v.videoWidth) return;
+    // Un-mirror is not needed for the saved photo: draw the raw frame.
+    setPhoto(shrinkToJpeg(v, v.videoWidth, v.videoHeight)); close();
+  };
+}
+function wirePhoto(){
+  PHOTO = null; photoNagged = false;
+  const touch = window.matchMedia && matchMedia("(pointer:coarse)").matches;
+  $("#phtake").addEventListener("click", ()=> (touch || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) ? pickFile(true) : openWebcam());
+  $("#phupload").addEventListener("click", ()=>pickFile(false));
+  $("#phfile").addEventListener("change", fileChosen);
+}
 let AV = { weekly:{}, dates:{} }, calIdx = 0, SELD = new Set();
 
 function season(){ return (DATA && DATA.season) || { productions:[], any_role:"Open to any role" }; }
@@ -202,6 +262,16 @@ function renderForm(){
     </div>
     <p class="hint" style="margin-top:-8px">Add at least one — phone or email.</p>
     <label class="field"><span class="lab">Pronouns <span class="opt">(optional)</span></span><input name="pronouns" maxlength="40" placeholder="e.g. she/her, he/him, they/them"></label>
+    <div class="field"><span class="lab">Your photo <span class="opt">(so the casting team can put a face to your name)</span></span>
+      <div class="photobox" id="photobox">
+        <div class="ph-empty" id="phempty">🙂</div><img id="phprev" alt="Your photo" hidden>
+        <div class="pbtns">
+          <button type="button" class="btn btn-primary" id="phtake">📷 Take a selfie</button>
+          <button type="button" class="btn btn-ghost" id="phupload">Upload a photo instead</button>
+        </div>
+      </div>
+      <input type="file" id="phfile" accept="image/*" hidden>
+    </div>
     <label class="check full" style="margin-bottom:12px"><input type="checkbox" id="minor"> <span>I am <b>under 18</b></span></label>
     <div id="guardian" hidden>
       <div class="two">
@@ -306,6 +376,7 @@ function renderForm(){
 
   // wiring
   $("#minor").addEventListener("change",e=>{ $("#guardian").hidden=!e.target.checked; });
+  wirePhoto();
   document.querySelectorAll("input[name='shows']").forEach(c=>c.addEventListener("change",()=>{ renderRoles(); calIdx=0; renderCal(); }));
   renderRoles([]);
   const hr = $("#histrows"); for(let i=0;i<3;i++) addHist(hr);
@@ -465,9 +536,11 @@ async function submit(e){
   if(!body.ensemble) return fail("Please answer the ensemble question (section 2).", document.querySelector("input[name='ensemble']"));
   const anyConf = Object.keys(AV.dates).length || Object.keys(AV.weekly).length || body.conflict_notes;
   if(!noConf && !anyConf) return fail("Please mark your conflicts on the calendar — or tick “I have no known conflicts” (section 7).", $("#noconf"));
+  if(!PHOTO && !photoNagged){ photoNagged = true; return fail("Please add a photo in section 1 (tap “Take a selfie”). If you can't, tap “Sign me in” again to skip it.", $("#phtake")); }
   if(!body.help_if_not_cast) return fail("Please answer whether you'd help if not cast (section 8).", document.querySelector("input[name='help_if_not_cast']"));
   submitting = true; const btn=$("#submit"); btn.disabled=true; btn.innerHTML=`<span class="spin"></span>Signing you in…`;
   try{
+    if(PHOTO) body.photo = PHOTO;
     const r = await fetch("/api/checkin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const j = await r.json().catch(()=>({}));
     submitting=false;
@@ -482,7 +555,7 @@ function ticket(body){
     <div class="stamp">✓</div><h2>You're signed in!</h2>
     <div class="big">${esc(body.name)}</div>
     <p class="hint" style="margin:8px 0 0">Thank you — have a seat and the casting team will call you. Break a leg!</p>
-    <p class="hint" style="margin:14px 0 0">Please hand the device back to the sign-in table.</p>
+    <p class="hint" style="margin:14px 0 0">On our tablet or computer? Please hand it back to the sign-in table. On your own phone? You're all set.</p>
     <button class="btn btn-primary" id="next" style="margin-top:18px">Next person</button>
   </div>`;
   $("#next").addEventListener("click", renderForm);
