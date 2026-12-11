@@ -12,6 +12,7 @@
 //   PUBLIC API    GET  /api/public           event info + slot availability (no names)
 //                 POST /api/signup           claim a slot
 //                 POST /api/checkin          walk-in audition sign-in (no slot)
+//                 POST /api/waitlist         join the waiting list (when all times are taken)
 //   MIRROR STORE  GET/PUT /api/blob/:name        key-gated backup copy for the materials app
 //   STAFF API     GET    /api/staff/roster        full roster w/ names + contacts + sign-ins
 //                 POST   /api/staff/slots         add slots (range-generate or list)
@@ -94,6 +95,9 @@ function freshStore() {
     //   training, conflict_none, conflict_weekdays[], conflict_dates[], conflict_notes,
     //   crew_interests[], emergency_name, emergency_phone, mailing_list, notes, created_at }
     checkins: [],
+    // Waiting list: people who want to audition when every time is taken.
+    // { id, name, email, phone, shows[], answers[], role, military, military_detail, when, notes, created_at }
+    waitlist: [],
   };
 }
 function load() {
@@ -106,6 +110,7 @@ function load() {
     d.slots = Array.isArray(d.slots) ? d.slots : [];
     d.signups = Array.isArray(d.signups) ? d.signups : [];
     d.checkins = Array.isArray(d.checkins) ? d.checkins : [];
+    d.waitlist = Array.isArray(d.waitlist) ? d.waitlist : [];
     return d;
   } catch (e) {
     return freshStore();
@@ -368,6 +373,33 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, slot_local: slot.slot_local, duration_min: slot.duration_min });
     }
 
+    // Waiting list — for when every time is taken (or none of the open times work).
+    if (method === 'POST' && p === '/api/waitlist') {
+      if (!allowSignup(clientIp(req)))
+        return sendJson(res, 429, { error: 'Too many sign-ups from this network. Please try again later.' });
+      const b = await readBody(req);
+      const name = s(b.name, 120), email = s(b.email, 160), phone = s(b.phone, 40),
+            role = s(b.role, 1500), notes = s(b.notes, 800), when = s(b.when, 300);
+      let military = s(b.military, 10); military = military === 'Yes' ? 'Yes' : military === 'No' ? 'No' : '';
+      const military_detail = military === 'Yes' ? s(b.military_detail, 800) : '';
+      const shows = pickList(b.shows, SHOW_NAMES, 120);
+      if (!name) return sendJson(res, 400, { error: 'Please enter your name.' });
+      if (!email && !phone) return sendJson(res, 400, { error: 'Please add an email or phone so staff can reach you.' });
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return sendJson(res, 400, { error: 'That email address looks off — please check it.' });
+      if (SHOW_NAMES.length && !shows.length) return sendJson(res, 400, { error: 'Please pick at least one production.' });
+      const ans = readAnswers(b.answers);
+      if (ans.error) return sendJson(res, 400, { error: ans.error });
+      const rec = { name, email: email || null, phone: phone || null, shows, answers: ans.answers,
+        role: role || null, military, military_detail: military_detail || null, when: when || null, notes: notes || null };
+      // Same person signing up twice updates their entry instead of adding a duplicate.
+      const key = (x) => (x.email || '').toLowerCase() + '|' + (x.phone || '').replace(/\D/g, '');
+      let w = store.waitlist.find((x) => key(x) === key(rec) && x.name.toLowerCase() === name.toLowerCase());
+      if (w) Object.assign(w, rec);
+      else { w = Object.assign({ id: uuid(), created_at: new Date().toISOString() }, rec); store.waitlist.push(w); }
+      save();
+      return sendJson(res, 200, { ok: true, position: store.waitlist.indexOf(w) + 1 });
+    }
+
     // Walk-in audition sign-in. No slot — one record per person who shows up to audition.
     if (method === 'POST' && p === '/api/checkin') {
       if (!allowCheckin(clientIp(req)))
@@ -555,9 +587,35 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           event: { title: e.title, subtitle: e.subtitle, location: e.location, notes: e.notes,
             updates: e.updates || '', questions: e.questions || [] },
-          season: SEASON, slots, checkins,
-          counts: { total: slots.length, booked: slots.filter((x) => x.signup).length, checkins: checkins.length },
+          season: SEASON, slots, checkins, waitlist: store.waitlist.slice(), // oldest first = first in line
+          counts: { total: slots.length, booked: slots.filter((x) => x.signup).length, checkins: checkins.length,
+            waitlist: store.waitlist.length },
         });
+      }
+
+      if (method === 'DELETE' && p.startsWith('/api/staff/waitlist/')) {
+        const id = decodeURIComponent(p.slice('/api/staff/waitlist/'.length));
+        const before = store.waitlist.length;
+        store.waitlist = store.waitlist.filter((w) => w.id !== id);
+        save();
+        return sendJson(res, 200, { ok: true, deleted: before - store.waitlist.length });
+      }
+
+      // Book a waiting-list person into an open time: creates their sign-up, takes them off the list.
+      if (method === 'POST' && p === '/api/staff/waitlist/book') {
+        const b = await readBody(req);
+        const w = store.waitlist.find((x) => x.id === s(b.id, 60));
+        if (!w) return sendJson(res, 404, { error: 'That person is no longer on the waiting list.' });
+        const slot = store.slots.find((x) => x.id === s(b.slot_id, 60));
+        if (!slot) return sendJson(res, 404, { error: 'That time no longer exists.' });
+        if (isTaken(slot.id)) return sendJson(res, 409, { error: 'That time was just booked. Pick another.' });
+        const notes = [w.when ? 'Waiting list — available: ' + w.when : 'From waiting list', w.notes].filter(Boolean).join(' · ');
+        store.signups.push({ id: uuid(), slot_id: slot.id, name: w.name, email: w.email, phone: w.phone,
+          shows: w.shows || [], answers: w.answers || [], role: w.role, military: w.military || '',
+          military_detail: w.military_detail, notes, created_at: new Date().toISOString() });
+        store.waitlist = store.waitlist.filter((x) => x.id !== w.id);
+        save();
+        return sendJson(res, 200, { ok: true, slot_local: slot.slot_local });
       }
 
       if (method === 'POST' && p === '/api/staff/slots') {

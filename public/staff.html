@@ -54,7 +54,8 @@
   .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px; margin-bottom:16px}
   h1{font-family:var(--serif); font-size:28px; margin:0}
   .sub{color:var(--ink-soft); font-size:14px; margin-top:4px}
-  .tiles{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:16px}
+  .tiles{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px}
+  .wlbook{width:auto !important; padding:7px 10px !important; font-size:13px; max-width:190px}
   .tile{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; text-align:center}
   .tile .n{font-family:var(--serif); font-size:34px; font-weight:700; line-height:1}
   .tile .l{font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-soft); margin-top:6px}
@@ -304,6 +305,7 @@ function allPeople(){
   const out = [];
   for(const s of (STATE&&STATE.slots)||[]) if(s.signup&&s.signup.email) out.push({email:s.signup.email.toLowerCase(), shows:s.signup.shows||[], role:s.signup.role||"", kind:"booked", day:dayKey(s.slot_local)});
   for(const c of (STATE&&STATE.checkins)||[]) if(c.email) out.push({email:c.email.toLowerCase(), shows:c.shows||[], role:c.role||"", kind:"walkin", day:String(c.created_at||"").slice(0,10)});
+  for(const w of (STATE&&STATE.waitlist)||[]) if(w.email) out.push({email:w.email.toLowerCase(), shows:w.shows||[], role:w.role||"", kind:"waitlist", day:String(w.created_at||"").slice(0,10)});
   return out;
 }
 function inProduction(p, prod){ return p.shows.includes(prod.name) || p.role.includes(" — "+prod.short); }
@@ -323,6 +325,7 @@ function mailBarHtml(){
     ${prods.length?`<select id="mailprod"><option value="">＋ Add everyone auditioning for…</option>${prods.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join("")}</select>`:""}
     <button class="btn small" id="mailup">＋ Everyone booked (upcoming)</button>
     <button class="btn small" id="mailwalk">＋ All walk-in sign-ins</button>
+    <button class="btn small" id="mailwait">＋ Waiting list</button>
     <button class="btn small" id="mailclear">Clear</button>
     <span style="flex:1"></span>
     <button class="btn small" id="mailcopy">⧉ Copy addresses</button>
@@ -339,6 +342,7 @@ function wireMailBar(upKeys){
     toast(`Added ${n} for ${prod.short}`); } ps.value=""; updateMailBar(); });
   $("#mailup").addEventListener("click",()=>{ for(const p of allPeople()) if(p.kind==="booked" && upKeys.includes(p.day)) SEL.add(p.email); updateMailBar(); });
   $("#mailwalk").addEventListener("click",()=>{ for(const p of allPeople()) if(p.kind==="walkin") SEL.add(p.email); updateMailBar(); });
+  $("#mailwait").addEventListener("click",()=>{ for(const p of allPeople()) if(p.kind==="waitlist") SEL.add(p.email); updateMailBar(); });
   $("#mailclear").addEventListener("click",()=>{ SEL.clear(); updateMailBar(); });
   $("#mailcopy").addEventListener("click",()=>{ const t=[...SEL].join(", ");
     navigator.clipboard.writeText(t).then(()=>toast(`Copied ${SEL.size} address${SEL.size!==1?"es":""}`)).catch(()=>prompt("Copy these addresses:", t)); });
@@ -450,6 +454,43 @@ function renderRoster(){
     body += `</div>`;
   }
 
+  // ── Waiting list (people who asked for a time when all were full) ───────────
+  const waitlist = STATE.waitlist||[];
+  const openUp = upSlots.filter(s=>!s.signup);
+  const slotOpts = openUp.length
+    ? `<option value="">Book into a time…</option>` + openUp.map(s=>`<option value="${esc(s.id)}">${esc(fmtDay(s.slot_local).replace(/,.*$/,""))} ${esc(fmtTime(s.slot_local))}</option>`).join("")
+    : `<option value="">No open times yet</option>`;
+  let wlBody = `
+    <div class="sectionhdr">
+      <div><h2>Waiting List <span style="font-family:var(--sans);font-size:15px;color:var(--wine)">(${waitlist.length})</span></h2>
+        <div class="sh-sub">People who asked to audition when every time was taken — first in line at the top. Add a time, then book them into it.</div></div>
+    </div>`;
+  if(!waitlist.length){
+    wlBody += `<div class="card"><div class="empty">No one on the waiting list yet.</div></div>`;
+  } else {
+    wlBody += `<div class="card">` + waitlist.map((w,i)=>{
+      const contacts = [];
+      if(w.email) contacts.push(`<a href="mailto:${esc(w.email)}">${esc(w.email)}</a>`);
+      if(w.phone) contacts.push(`<a href="tel:${esc(w.phone)}">${esc(w.phone)}</a>`);
+      return `<div class="row">
+        <div class="time"><div class="t">#${i+1}</div><div class="d">in line</div></div>
+        <div class="who">
+          <div class="name">${selBox(w.email,w.name)}${esc(w.name)}</div>
+          ${contacts.length?`<div class="contact">${contacts.join(" · ")}</div>`:""}
+          ${w.when?`<div class="role"><b>Can come:</b> ${esc(w.when)}</div>`:""}
+          ${w.shows&&w.shows.length?`<div class="role"><b>Productions:</b> ${w.shows.map(esc).join(" · ")}</div>`:""}
+          ${w.role?`<div class="role"><b>Reading for:</b> ${esc(w.role)}</div>`:""}
+          ${(w.answers||[]).map(a=>`<div class="role"><b>${esc(a.q)}</b> ${esc(a.a)}</div>`).join("")}
+          ${w.notes?`<div class="rnotes">“${esc(w.notes)}”</div>`:""}
+          <div class="contact">Added ${esc(fmtStamp(w.created_at))}</div>
+        </div>
+        <span class="pill o">Waiting</span>
+        <div class="actions"><select class="wlbook" data-wl="${esc(w.id)}" ${openUp.length?"":"disabled"}>${slotOpts}</select><button class="btn small danger" data-wldel="${esc(w.id)}">Remove</button></div>
+      </div>`;
+    }).join("") + `</div>`;
+  }
+  body += wlBody;
+
   // ── Walk-in audition sign-ins (from the /signin form) ──────────────────────
   let ciBody = `
     <div class="sectionhdr">
@@ -529,6 +570,7 @@ function renderRoster(){
       <div class="tile"><div class="n">${upSlots.length}</div><div class="l">Upcoming slots</div></div>
       <div class="tile booked"><div class="n">${upBooked}</div><div class="l">Booked</div></div>
       <div class="tile open"><div class="n">${open}</div><div class="l">Open</div></div>
+      <div class="tile"><div class="n">${(STATE.waitlist||[]).length}</div><div class="l">Waiting list</div></div>
     </div>
     <div class="toolbar">
       <button class="btn primary" id="add">＋ Add time slots</button>
@@ -555,6 +597,8 @@ function renderRoster(){
   root.querySelectorAll("[data-editrow]").forEach(b=>b.addEventListener("click",()=>modalEditRow(b.dataset.editrow)));
   root.querySelectorAll("[data-editday]").forEach(b=>b.addEventListener("click",()=>modalMoveDay(b.dataset.editday)));
   root.querySelectorAll("[data-editci]").forEach(b=>b.addEventListener("click",()=>modalEditCheckin(b.dataset.editci)));
+  root.querySelectorAll("[data-wldel]").forEach(b=>b.addEventListener("click",()=>removeWait(b.dataset.wldel)));
+  root.querySelectorAll("select[data-wl]").forEach(s=>s.addEventListener("change",()=>{ if(s.value) bookWait(s.dataset.wl, s.value, s); }));
   const ciBtn = $("#cicsv"); if(ciBtn) ciBtn.addEventListener("click", exportCheckinsCsv);
   wireAvailCheck();
 }
@@ -596,6 +640,18 @@ function exportCsv(){
   const t=(STATE.event&&STATE.event.title||"auditions").replace(/[^a-z0-9]+/gi,"-").toLowerCase();
   a.download = t+"-roster.csv"; a.click(); URL.revokeObjectURL(a.href);
   toast("CSV downloaded");
+}
+async function removeWait(id){
+  if(!confirm("Take this person off the waiting list?")) return;
+  try{ await api("/api/staff/waitlist/"+encodeURIComponent(id),{method:"DELETE"}); toast("Removed from waiting list"); refresh(); }
+  catch(e){ toast(e.message); }
+}
+async function bookWait(id, slot_id, sel){
+  const w = (STATE.waitlist||[]).find(x=>x.id===id); const s = (STATE.slots||[]).find(x=>x.id===slot_id);
+  if(!w||!s){ sel.value=""; return; }
+  if(!confirm(`Book ${w.name} at ${fmtTime(s.slot_local)} on ${fmtDay(s.slot_local)}?\n\nThey'll move from the waiting list into that time. Remember to let them know.`)){ sel.value=""; return; }
+  try{ await api("/api/staff/waitlist/book",{method:"POST",body:{id, slot_id}}); toast(`${w.name} booked at ${fmtTime(s.slot_local)}`); refresh(); }
+  catch(e){ toast(e.message); sel.value=""; }
 }
 async function removeCheckin(id){
   if(!confirm("Remove this sign-in? This can't be undone.")) return;
