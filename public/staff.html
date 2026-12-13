@@ -176,6 +176,7 @@
   .toast.show{opacity:1; transform:translateX(-50%) translateY(-4px)}
   @media (max-width:560px){ .tiles{gap:8px} .tile{padding:12px} .tile .n{font-size:26px} .row{flex-wrap:wrap} .row .time{width:auto} .grid2{grid-template-columns:1fr} .actions{width:100%; justify-content:flex-end} }
   @media (prefers-reduced-motion:reduce){ .dot{animation:none} }
+.ci-day{font-weight:700;color:var(--wine);margin:14px 0 8px;font-size:15px}
 .ci-photo{width:96px;height:120px;object-fit:cover;border-radius:10px;border:1px solid rgba(0,0,0,.15);margin-right:14px;flex:none;display:block}
 </style>
 </head>
@@ -382,12 +383,56 @@ function renderGate(err){
   });
 }
 
+/* Contact line + detail rows for one sign-in (shared by the roster and the photo export). */
+function ciDetails(g){
+  const contacts = [];
+  if(g.email) contacts.push(`<a href="mailto:${esc(g.email)}">${esc(g.email)}</a>`);
+  if(g.phone) contacts.push(`<a href="tel:${esc(g.phone)}">${esc(g.phone)}</a>`);
+  const crew = (g.crew_interests&&g.crew_interests.length)
+    ? `<div class="tags">${g.crew_interests.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>` : `—`;
+  const rows = [];
+  const tags = (a)=>`<div class="tags">${a.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>`;
+  if(g.pronouns) rows.push([`Pronouns`, esc(g.pronouns)]);
+  if(g.minor) rows.push([`Under 18`, `Yes — guardian: ${esc(g.guardian_name||"?")}${g.guardian_phone?` · <a href="tel:${esc(g.guardian_phone)}">${esc(g.guardian_phone)}</a>`:""}`]);
+  rows.push([`Reading for`, g.role?esc(g.role).replace(/; /g,"<br>"):`—`]);
+  rows.push([`Ensemble?`, g.ensemble?esc(g.ensemble==="Only role"?"Only a named role":g.ensemble):`—`]);
+  if(g.piece_monologue) rows.push([`Monologue`, esc(g.piece_monologue)]);
+  if(g.piece_song) rows.push([`Song`, esc(g.piece_song)]);
+  if(g.military) rows.push([`Military`, esc(g.military)+(g.military==="Yes"&&g.military_detail?` — ${esc(g.military_detail)}`:"")]);
+  rows.push([`Availability`, conflictText(g)]);
+  if(g.history&&g.history.length) rows.push([`Past shows`, g.history.map(h=>`<div>${esc(h.show||"?")}${h.role?` — <i>${esc(h.role)}</i>`:""}${h.company?` · ${esc(h.company)}`:""}${h.year?` (${esc(h.year)})`:""}</div>`).join("")]);
+  if(g.stage_experience) rows.push([`Stage exp.`, esc(g.stage_experience)]);
+  if(g.training) rows.push([`Training`, esc(g.training)]);
+  const sk = (g.skills||[]).slice(); if(g.vocal_range) sk.push("Voice: "+g.vocal_range);
+  if(sk.length||g.skills_other) rows.push([`Skills`, (sk.length?tags(sk):"")+(g.skills_other?`<div>${esc(g.skills_other)}</div>`:"")]);
+  const z = g.sizes||{}; const zs = [["Height",z.height],["Shirt",z.shirt],["Pants",z.pants],["Dress",z.dress],["Jacket",z.jacket],["Shoe",z.shoe]].filter(x=>x[1]);
+  if(zs.length) rows.push([`Sizes`, zs.map(x=>`${x[0]} <b>${esc(x[1])}</b>`).join(" · ")]);
+  if(g.help_if_not_cast) rows.push([`If not cast`, `Help out: <b>${esc(g.help_if_not_cast)}</b>`]);
+  if(g.help_if_cast) rows.push([`If cast`, `Help another show: <b>${esc(g.help_if_cast)}</b>${g.help_shows&&g.help_shows.length?` — ${g.help_shows.map(esc).join(", ")}`:""}`]);
+  rows.push([`Jobs`, crew]);
+  if(g.emergency_name||g.emergency_phone){
+    const em = [g.emergency_name?esc(g.emergency_name):"", g.emergency_phone?`<a href="tel:${esc(g.emergency_phone)}">${esc(g.emergency_phone)}</a>`:""].filter(Boolean).join(" · ");
+    rows.push([`Emergency`, em]);
+  }
+  return {contacts, rows};
+}
+
 /* ---------- roster ---------- */
-async function refresh(){
+let LASTJSON = "", PENDING = false;
+async function refresh(poll){
+  const force = !poll;
   const data = await api("/api/staff/roster");
-  STATE = data;
-  buildRoles();
+  const j = JSON.stringify(data);
+  if(!force && j === LASTJSON && !PENDING) return;      // nothing new: leave the page exactly as it is
+  LASTJSON = j; STATE = data; buildRoles();
+  const a = document.activeElement;
+  if(!force && a && root.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)){ PENDING = true; return; } // don't wipe what someone is typing
+  PENDING = false;
+  const openKeys = [...root.querySelectorAll("details[data-k]")].filter(d=>d.open).map(d=>d.dataset.k);
+  const y = window.scrollY;
   renderRoster();
+  for(const k of openKeys){ const d = root.querySelector(`details[data-k="${k}"]`); if(d) d.open = true; }
+  window.scrollTo(0, y);
 }
 function renderRoster(){
   const ev = STATE.event||{}, slots = STATE.slots||[], c = STATE.counts||{total:0,booked:0};
@@ -416,7 +461,7 @@ function renderRoster(){
     if(!upDays.length) body += `<div class="empty"><div style="font-weight:600;margin-bottom:4px">No upcoming audition times</div>Use “Add slots” to post the next round.</div>`;
     const orderedDays = upDays.concat(pastDays);
     for(const k of orderedDays){
-      if(k===pastDays[0]) body += `<details class="past"><summary>Past auditions (${pastDays.length} day${pastDays.length!==1?"s":""}) — saved, tap to view</summary>`;
+      if(k===pastDays[0]) body += `<details class="past" data-k="pastaud"><summary>Past auditions (${pastDays.length} day${pastDays.length!==1?"s":""}) — saved, tap to view</summary>`;
       const bcount = byDay[k].filter(s=>s.signup).length;
       body += `<div class="daygroup"><div class="dayhdr">${esc(fmtDay(k+"T00:00"))} <span class="count">${bcount}/${byDay[k].length} booked</span>${k>=todayKey?`<button class="btn small" data-addday="${esc(k)}">＋ Add times</button>`:""}<button class="btn small" data-editday="${esc(k)}">✎ Change date</button></div>`;
       for(const s of byDay[k]){
@@ -497,6 +542,7 @@ function renderRoster(){
       <div><h2>Audition Sign-Ins <span style="font-family:var(--sans);font-size:15px;color:var(--wine)">(${checkins.length})</span></h2>
         <div class="sh-sub">People who signed in at the audition — newest first.</div></div>
       <div style="display:flex;gap:8px">
+        <button class="btn small" id="ciphotos">⬇ Download sign-ins with photos</button>
         <button class="btn small" id="cicsv">⬇ Export sign-ins CSV</button>
       </div>
     </div>`;
@@ -504,35 +550,7 @@ function renderRoster(){
     ciBody += `<div class="card"><div class="empty"><div style="font-weight:600;margin-bottom:4px">No sign-ins yet</div>As people fill out the sign-in form, they'll appear here live.</div></div>`;
   } else {
     const ciCard = (g)=>{
-      const contacts = [];
-      if(g.email) contacts.push(`<a href="mailto:${esc(g.email)}">${esc(g.email)}</a>`);
-      if(g.phone) contacts.push(`<a href="tel:${esc(g.phone)}">${esc(g.phone)}</a>`);
-      const crew = (g.crew_interests&&g.crew_interests.length)
-        ? `<div class="tags">${g.crew_interests.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>` : `—`;
-      const rows = [];
-      const tags = (a)=>`<div class="tags">${a.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>`;
-      if(g.pronouns) rows.push([`Pronouns`, esc(g.pronouns)]);
-      if(g.minor) rows.push([`Under 18`, `Yes — guardian: ${esc(g.guardian_name||"?")}${g.guardian_phone?` · <a href="tel:${esc(g.guardian_phone)}">${esc(g.guardian_phone)}</a>`:""}`]);
-      rows.push([`Reading for`, g.role?esc(g.role).replace(/; /g,"<br>"):`—`]);
-      rows.push([`Ensemble?`, g.ensemble?esc(g.ensemble==="Only role"?"Only a named role":g.ensemble):`—`]);
-      if(g.piece_monologue) rows.push([`Monologue`, esc(g.piece_monologue)]);
-      if(g.piece_song) rows.push([`Song`, esc(g.piece_song)]);
-      if(g.military) rows.push([`Military`, esc(g.military)+(g.military==="Yes"&&g.military_detail?` — ${esc(g.military_detail)}`:"")]);
-      rows.push([`Availability`, conflictText(g)]);
-      if(g.history&&g.history.length) rows.push([`Past shows`, g.history.map(h=>`<div>${esc(h.show||"?")}${h.role?` — <i>${esc(h.role)}</i>`:""}${h.company?` · ${esc(h.company)}`:""}${h.year?` (${esc(h.year)})`:""}</div>`).join("")]);
-      if(g.stage_experience) rows.push([`Stage exp.`, esc(g.stage_experience)]);
-      if(g.training) rows.push([`Training`, esc(g.training)]);
-      const sk = (g.skills||[]).slice(); if(g.vocal_range) sk.push("Voice: "+g.vocal_range);
-      if(sk.length||g.skills_other) rows.push([`Skills`, (sk.length?tags(sk):"")+(g.skills_other?`<div>${esc(g.skills_other)}</div>`:"")]);
-      const z = g.sizes||{}; const zs = [["Height",z.height],["Shirt",z.shirt],["Pants",z.pants],["Dress",z.dress],["Jacket",z.jacket],["Shoe",z.shoe]].filter(x=>x[1]);
-      if(zs.length) rows.push([`Sizes`, zs.map(x=>`${x[0]} <b>${esc(x[1])}</b>`).join(" · ")]);
-      if(g.help_if_not_cast) rows.push([`If not cast`, `Help out: <b>${esc(g.help_if_not_cast)}</b>`]);
-      if(g.help_if_cast) rows.push([`If cast`, `Help another show: <b>${esc(g.help_if_cast)}</b>${g.help_shows&&g.help_shows.length?` — ${g.help_shows.map(esc).join(", ")}`:""}`]);
-      rows.push([`Jobs`, crew]);
-      if(g.emergency_name||g.emergency_phone){
-        const em = [g.emergency_name?esc(g.emergency_name):"", g.emergency_phone?`<a href="tel:${esc(g.emergency_phone)}">${esc(g.emergency_phone)}</a>`:""].filter(Boolean).join(" · ");
-        rows.push([`Emergency`, em]);
-      }
+      const {contacts, rows} = ciDetails(g);
       const photo = g.has_photo ? `<a href="/api/staff/photo/${esc(g.id)}?key=${encodeURIComponent(KEY)}" target="_blank" title="Open full photo"><img class="ci-photo" loading="lazy" alt="Photo of ${esc(g.name)}" src="/api/staff/photo/${esc(g.id)}?key=${encodeURIComponent(KEY)}"></a>` : "";
       return `<div class="ci">
         <div class="ci-top">
@@ -553,7 +571,11 @@ function renderRoster(){
     if(curCi.length) ciBody += availCheckHtml(curCi);
     ciBody += curCi.length ? `<div class="cards">${curCi.map(ciCard).join("")}</div>`
       : `<div class="card"><div class="empty">No sign-ins for the current auditions yet. They'll appear here live.</div></div>`;
-    if(oldCi.length) ciBody += `<details class="past"><summary>Past sign-ins (${oldCi.length}) — saved, tap to view</summary><div class="cards">${oldCi.map(ciCard).join("")}</div></details>`;
+    if(oldCi.length){
+      const byD = {}; for(const g of oldCi){ const k=localDay(g.created_at); (byD[k]=byD[k]||[]).push(g); }
+      const groups = Object.keys(byD).sort().reverse().map(k=>`<div class="ci-day">${esc(fmtDayLong(k))} — ${byD[k].length} sign-in${byD[k].length!==1?"s":""}</div><div class="cards">${byD[k].map(ciCard).join("")}</div>`).join("");
+      ciBody += `<details class="past" data-k="pastci"><summary>Past sign-ins (${oldCi.length}) — saved, tap to view</summary>${groups}</details>`;
+    }
   }
   body += ciBody;
 
@@ -600,6 +622,7 @@ function renderRoster(){
   root.querySelectorAll("[data-wldel]").forEach(b=>b.addEventListener("click",()=>removeWait(b.dataset.wldel)));
   root.querySelectorAll("select[data-wl]").forEach(s=>s.addEventListener("change",()=>{ if(s.value) bookWait(s.dataset.wl, s.value, s); }));
   const ciBtn = $("#cicsv"); if(ciBtn) ciBtn.addEventListener("click", exportCheckinsCsv);
+  const phBtn = $("#ciphotos"); if(phBtn) phBtn.addEventListener("click", ()=>exportCheckinsPhotos(phBtn));
   wireAvailCheck();
 }
 
@@ -657,6 +680,60 @@ async function removeCheckin(id){
   if(!confirm("Remove this sign-in? This can't be undone.")) return;
   try{ await api("/api/staff/checkins/"+encodeURIComponent(id),{method:"DELETE"}); toast("Sign-in removed"); refresh(); }
   catch(e){ toast(e.message); }
+}
+function localDay(iso){ const d=new Date(iso); if(isNaN(d)) return String(iso||"").slice(0,10); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function fmtDayLong(k){
+  const d = new Date(k+"T12:00:00"); if(isNaN(d)) return k||"Unknown date";
+  return d.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+}
+async function exportCheckinsPhotos(btn){
+  const list = (STATE.checkins||[]).slice();
+  if(!list.length){ toast("No sign-ins to export"); return; }
+  const label = btn.textContent; btn.disabled = true;
+  const pics = {}; let done = 0;
+  const withPhoto = list.filter(g=>g.has_photo);
+  for(const g of withPhoto){
+    btn.textContent = `Gathering photos ${++done}/${withPhoto.length}…`;
+    try{
+      const r = await fetch(`/api/staff/photo/${encodeURIComponent(g.id)}?key=${encodeURIComponent(KEY)}`);
+      if(r.ok){ const b = await r.blob(); pics[g.id] = await new Promise(res=>{ const f=new FileReader(); f.onload=()=>res(f.result); f.readAsDataURL(b); }); }
+    }catch(e){}
+  }
+  const byD = {}; for(const g of list){ const k=localDay(g.created_at); (byD[k]=byD[k]||[]).push(g); }
+  const ev = STATE.event||{};
+  const card = (g)=>{
+    const {contacts, rows} = ciDetails(g);
+    const img = pics[g.id] ? `<img src="${pics[g.id]}" alt="">` : `<div class="nophoto">No photo</div>`;
+    return `<section class="p">${img}<div class="t"><h3>${esc(g.name)}</h3>
+      ${g.shows&&g.shows.length?`<div class="c"><b>Productions:</b> ${g.shows.map(esc).join(" · ")}</div>`:""}
+      <div class="c">${contacts.join(" · ")||"no contact info"}</div>
+      <dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join("")}</dl>
+      ${g.notes?`<p class="n">“${esc(g.notes)}”</p>`:""}
+      <div class="w">Signed in ${esc(fmtStamp(g.created_at))}</div></div></section>`;
+  };
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(ev.title||"Auditions")} — Sign-ins with photos</title>
+<style>body{font:16px/1.45 Georgia,serif;color:#222;margin:32px auto;max-width:900px;padding:0 20px}
+h1{font-size:28px;margin:0 0 4px}.sub{color:#666;margin-bottom:24px}
+h2{font-size:22px;border-bottom:2px solid #7a1f2b;color:#7a1f2b;padding-bottom:4px;margin:32px 0 12px}
+.p{display:flex;gap:18px;border:1px solid #ddd;border-radius:10px;padding:16px;margin:0 0 14px;page-break-inside:avoid;break-inside:avoid}
+.p img,.nophoto{width:170px;height:212px;object-fit:cover;border-radius:8px;flex:none}
+.nophoto{background:#eee;color:#888;display:flex;align-items:center;justify-content:center}
+.t{flex:1;min-width:0}h3{margin:0 0 4px;font-size:21px}.c{margin:2px 0}
+dl{display:grid;grid-template-columns:120px 1fr;gap:3px 10px;margin:10px 0}dt{color:#777}dd{margin:0}
+.tags{display:flex;flex-wrap:wrap;gap:4px}.tag{background:#f1ece4;border-radius:6px;padding:1px 7px}
+.n{font-style:italic}.w{color:#888;font-size:14px}a{color:inherit}
+@media print{body{margin:0}h2{page-break-after:avoid}}</style></head><body>
+<h1>${esc(ev.title||"Auditions")} — Sign-ins</h1>
+<div class="sub">${list.length} sign-in${list.length!==1?"s":""} · ${Object.keys(pics).length} with photos · saved ${esc(new Date().toLocaleString())}</div>
+${Object.keys(byD).sort().reverse().map(k=>`<h2>${esc(fmtDayLong(k))} (${byD[k].length})</h2>${byD[k].map(card).join("")}`).join("")}
+</body></html>`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([html],{type:"text/html"}));
+  const td = new Date(); a.download = `Audition_SignIns_with_photos_${td.getFullYear()}-${String(td.getMonth()+1).padStart(2,"0")}-${String(td.getDate()).padStart(2,"0")}.html`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 60000);
+  btn.disabled = false; btn.textContent = label;
+  toast(`Saved ${list.length} sign-ins (${Object.keys(pics).length} photos)`);
 }
 function exportCheckinsCsv(){
   const rows = [["Signed in","Name","Pronouns","Email","Phone","Under 18","Guardian","Guardian phone","Productions","Characters","Ensemble?",
@@ -994,9 +1071,9 @@ function modalKey(){
 }
 
 /* ---------- polling ---------- */
-function startPoll(){ stopPoll(); timer=setInterval(()=>{ refresh().catch(()=>{}); },12000); }
+function startPoll(){ stopPoll(); timer=setInterval(()=>{ refresh(true).catch(()=>{}); },12000); }
 function stopPoll(){ if(timer){clearInterval(timer); timer=null;} }
-document.addEventListener("visibilitychange",()=>{ if(!document.hidden && KEY && STATE) refresh().catch(()=>{}); });
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden && KEY && STATE) refresh(true).catch(()=>{}); });
 
 /* ---------- boot ---------- */
 (async function(){
