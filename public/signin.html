@@ -229,6 +229,8 @@ function wirePhoto(){
 let AV = { weekly:{}, dates:{} }, calIdx = 0, SELD = new Set();
 
 function season(){ return (DATA && DATA.season) || { productions:[], any_role:"Open to any role" }; }
+// Shows casting right now (casting_now in season.json); the "help on another show" list still uses the whole season.
+function casting(){ const all = season().productions, now = all.filter(p=>p.casting_now); return now.length ? now : all; }
 function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function pickedShows(){ return Array.from(document.querySelectorAll("input[name='shows']:checked")).map(c=>c.value); }
 
@@ -283,9 +285,9 @@ function renderForm(){
 
   <div class="card">
     <div class="sec"><span class="n">2</span><h2>What you're auditioning for</h2></div>
-    <p class="hint">Tick every production you're interested in, then the characters you'd like to read for.</p>
+    ${casting().length===1 ? `<p class="hint">Tick the characters you'd like to read for.</p><input type="checkbox" name="shows" value="${esc(casting()[0].name)}" checked hidden>` : `<p class="hint">Tick every production you're interested in, then the characters you'd like to read for.</p>
     <span class="lab">Production(s) <span class="req">*</span></span>
-    <div class="grid" style="margin-bottom:14px">${sz.productions.map(p=>box("shows",p.name,`<b>${esc(p.name)}</b>${p.when?` <span class="when">· ${esc(p.when)}</span>`:""}`,"full")).join("")}</div>
+    <div class="grid" style="margin-bottom:14px">${casting().map(p=>box("shows",p.name,`<b>${esc(p.name)}</b>${p.when?` <span class="when">· ${esc(p.when)}</span>`:""}`,"full")).join("")}</div>`}
     <span class="lab">Character(s) <span class="req">*</span></span>
     <div id="rolebox"></div>
     <span class="lab" style="margin-top:14px">Would you accept an ensemble / smaller role? <span class="req">*</span></span>
@@ -351,7 +353,7 @@ function renderForm(){
     <p class="hint">Every show needs lots of hands. This doesn't affect casting.</p>
     <span class="lab">If you're <b>not</b> cast, would you help with a production? <span class="req">*</span></span>
     <div class="seg">${radio("help_if_not_cast","Yes","Yes")}${radio("help_if_not_cast","Maybe","Maybe")}${radio("help_if_not_cast","No","No")}</div>
-    <span class="lab">If you <b>are</b> cast, would you also help on a different show? <span class="opt">(e.g. cast in Peter Pan, help with Romeo &amp; Juliet)</span></span>
+    <span class="lab">If you <b>are</b> cast, would you also help on a different show? <span class="opt">(e.g. cast in Romeo &amp; Juliet, help with Peter Pan)</span></span>
     <div class="seg">${radio("help_if_cast","Yes","Yes")}${radio("help_if_cast","Maybe","Maybe")}${radio("help_if_cast","No","No")}</div>
     <div id="helpshows" hidden>
       <span class="lab">Which shows could you help with?</span>
@@ -393,9 +395,9 @@ function renderRoles(keep){
   const bx = $("#rolebox"); if(!bx) return;
   if(!keep) keep = Array.from(bx.querySelectorAll("input[name='roles']:checked")).map(c=>c.value);
   const sz = season(), picked = pickedShows();
-  const prods = sz.productions.filter(p=>picked.includes(p.name));
+  const prods = casting().filter(p=>picked.includes(p.name));
   const cb = (v,l)=>`<label class="check"><input type="checkbox" name="roles" value="${esc(v)}" ${keep.includes(v)?"checked":""}> <span>${esc(l)}</span></label>`;
-  let h = (sz.productions.length && !prods.length) ? `<p class="hint" style="font-style:italic">Tick a production above to see its characters.</p>` : "";
+  let h = (casting().length && !prods.length) ? `<p class="hint" style="font-style:italic">Tick a production above to see its characters.</p>` : "";
   for(const p of prods) h += `<div class="rgh">${esc(p.name)}</div><div class="grid">${p.roles.map(r=>cb(r+" — "+p.short, r)).join("")}</div>`;
   h += `<div class="grid" style="margin-top:10px">${cb(sz.any_role, sz.any_role).replace('class="check"','class="check full"')}</div>`;
   bx.innerHTML = h;
@@ -421,7 +423,7 @@ function renderWeekly(){
 }
 function calRange(){
   const sz = season(); const picked = pickedShows();
-  let prods = sz.productions.filter(p=>picked.includes(p.name) && p.rehearse_from && p.rehearse_to);
+  let prods = casting().filter(p=>picked.includes(p.name) && p.rehearse_from && p.rehearse_to);
   if(!prods.length) prods = sz.productions.filter(p=>p.rehearse_from && p.rehearse_to);
   const today = iso(new Date());
   if(!prods.length){ const t=new Date(); const e=new Date(t.getFullYear(), t.getMonth()+6, 0); return {from:today, to:iso(e)}; }
