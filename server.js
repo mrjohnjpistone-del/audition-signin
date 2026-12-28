@@ -51,6 +51,7 @@ function loadSeason() {
     const productions = (Array.isArray(raw.productions) ? raw.productions : []).map((x) => ({
       name: String(x.name || ''), short: String(x.short || x.name || ''), when: String(x.when || ''),
       roles: Array.isArray(x.roles) ? x.roles.map(String) : [],
+      casting_now: x.casting_now === true, about: String(x.about || ''), role_info: x.role_info || {},
       // Rehearsal-through-closing window, used by the day-of sign-in conflict calendar.
       rehearse_from: /^\d{4}-\d{2}-\d{2}$/.test(x.rehearse_from || '') ? x.rehearse_from : '',
       rehearse_to: /^\d{4}-\d{2}-\d{2}$/.test(x.rehearse_to || '') ? x.rehearse_to : '',
@@ -81,14 +82,15 @@ function genSlots(date, startMin, endMin, dur) {
 function freshStore() {
   return {
     settings: {
-      title: '2027 Rialto Season Auditions',
+      title: "Shakespeare's Romeo & Juliet: Star-Cross'd",
       subtitle: 'Rialto Community Arts Center',
       location: 'Rialto Community Arts Center · 215 E. Broadway Street, Morrilton, AR',
-      notes: 'Auditions are by appointment only. Pick a time below. Auditions will include cold readings from the scripts.',
+      notes: 'Auditions are by appointment only. Friday, January 8, 2027, 6:00 PM - 9:00 PM, and Saturday, January 9, 2027, 11:30 AM - 4:00 PM. All roles are open.',
+      updates: 'A two-minute monologue is preferred but not required. There will be cold readings from the script.',
       staff_key: DEFAULT_KEY,
     },
-    // Saturday, December 12, 2026 · 1:00–5:00 PM · 10-minute slots (24 total)
-    slots: genSlots('2026-12-12', 13 * 60, 17 * 60, 10),
+    // Fri Jan 8, 2027 6:00–9:00 PM and Sat Jan 9 11:30 AM–4:00 PM · 10-minute slots (45 total)
+    slots: genSlots('2027-01-08', 18 * 60, 21 * 60, 10).concat(genSlots('2027-01-09', 11 * 60 + 30, 16 * 60, 10)),
     signups: [], // { id, slot_id, name, email, phone, shows[], role, military, military_detail, notes, created_at }
     // Walk-in audition sign-ins (the /signin form). One record per person who auditions.
     // { id, name, email, phone, role, military, military_detail, ensemble, stage_experience,

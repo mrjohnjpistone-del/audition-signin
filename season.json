@@ -1,10 +1,35 @@
 {
+  "_casting": "The booking page shows only shows with casting_now: true (or every show when none has it).",
   "_note": "The 2027 Rialto season. rehearse_from/rehearse_to = first rehearsal through closing (ESTIMATES - edit when the real dates are set); the day-of sign-in calendar shows these months. The sign-up form, the walk-in sign-in form and the staff page all read their show and role lists from this one file. Edit it here and every page updates on the next deploy.",
   "productions": [
     {
       "name": "Romeo & Juliet: Star-Cross'd",
       "short": "Romeo & Juliet",
       "when": "March 2027",
+      "casting_now": true,
+      "about": "Shakespeare's classic love story, set in a far-off world and performed in Shakespeare's original language.\nDirector: John J. Pistone\nPerformances: March 12–14 & 18–20, 2027, at the Rialto in Morrilton\nPerformers of all genders, races, ethnicities, ages, abilities and backgrounds are welcome. No experience necessary.\nThe rehearsal schedule will be set once the show is cast.",
+      "role_info": {
+        "Romeo": "Lead. Young Montague warrior who acts the moment he feels. Stage combat. Plays 17–22.",
+        "Juliet": "Lead. Heir of House Capulet; sharp, careful and brave. Plays late teens to early 20s.",
+        "The Nurse": "Lead. Juliet's lifelong caretaker. Big comic role, big heart. Plays 50–70.",
+        "Friar Lawrence": "Lead. Romeo's mentor, who marries the lovers in secret. Plays 50–75.",
+        "Lord Capulet": "Supporting. Juliet's father, head of House Capulet. Plays 55–75.",
+        "Lady Capulet": "Supporting. Juliet's mother. Plays 28–40.",
+        "Mercutio": "Supporting. Romeo's quick-witted friend, a smuggler and gambler. Stage combat. Plays 20–30.",
+        "Benvolio": "Supporting. Romeo's cousin and friend, the one who tries to keep the peace. Plays 18–26.",
+        "Tybalt": "Supporting. The Capulets' enforcer. Stage combat. Plays 20–30.",
+        "Paris": "Supporting. The suitor Juliet's parents have chosen. Stage combat. Plays 20–30.",
+        "Prince Escalus": "Supporting. Ruler of Verona. Plays 40–65.",
+        "Lord Montague": "Featured. Romeo's father. Plays 50–70.",
+        "Lady Montague": "Featured. Romeo's mother. Plays 45–65.",
+        "Balthasar": "Featured. Romeo's loyal servant. Plays 16–25.",
+        "Sampson": "Featured. Capulet servant. Stage combat. Plays 18–40.",
+        "Gregory": "Featured. Capulet servant. Stage combat. Plays 18–40.",
+        "Chorus": "Featured. Speaks the Prologue that opens the play. Any age.",
+        "Friar John": "Featured. Carries the letter that never arrives. Any adult.",
+        "The Apothecary": "Featured. Sells Romeo the poison. Any adult.",
+        "Ensemble (servants, watch, citizens, maskers)": "Servants, the Watch, citizens, masked party guests and house soldiers."
+      },
       "rehearse_from": "2027-01-04", "rehearse_to": "2027-03-31",
       "roles": [
         "Romeo", "Juliet", "The Nurse", "Friar Lawrence", "Lord Capulet", "Lady Capulet",

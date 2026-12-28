@@ -449,9 +449,10 @@ function renderRoster(){
   const open = upSlots.length - upBooked;
   const upEmails = [...new Set(upSlots.filter(s=>s.signup&&s.signup.email).map(s=>s.signup.email))];
   // Walk-in sign-ins belong to a past round if made within a week after (or before) the latest past audition day.
+  // Never past the next audition day, so Saturday's sign-ins stay current when Friday was also an audition.
   const ciCutoff = pastDays.length ? (()=>{ const d=new Date(pastDays[0]+"T00:00:00"); d.setDate(d.getDate()+8);
-    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); })() : "";
-  const isPastCi = (g)=> ciCutoff && String(g.created_at||"").slice(0,10) < ciCutoff;
+    const c=localDay(d), next=upDays[upDays.length-1]; return next && next<c ? next : c; })() : "";
+  const isPastCi = (g)=> ciCutoff && localDay(g.created_at) < ciCutoff;
 
   let body = "";
   if(!slots.length){

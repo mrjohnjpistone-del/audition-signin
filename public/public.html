@@ -58,12 +58,14 @@
   .chk input{margin-top:1px; width:20px; height:20px; flex:none; accent-color:var(--wine); -webkit-appearance:auto; appearance:auto; cursor:pointer}
   .chk:has(input:checked){border-color:var(--gold); background:color-mix(in srgb,var(--gold) 12%,var(--panel-2))}
   .chk .when{color:var(--ink-soft); font-weight:400}
+  .chk small{display:block; font-size:14px; color:var(--ink-soft); margin-top:2px}
+  .about{white-space:pre-line; margin-bottom:16px; font-size:15px}
   .opt{color:var(--ink-soft); font-weight:400}
   .rgh{font-weight:700; font-size:14px; margin:12px 0 6px; color:var(--gold-ink)}
   .rgrid{display:grid; grid-template-columns:1fr 1fr; gap:0 8px}
   @media (max-width:440px){ .rgrid{grid-template-columns:1fr} }
   .rhint{color:var(--ink-soft); font-size:14px; font-style:italic; margin-bottom:8px}
-  .updates{background:#fff6dc; border:2px solid #d9b45a; border-radius:14px; padding:16px 18px; margin:0 0 16px; font-size:15px; line-height:1.5; white-space:pre-line}
+  .updates{background:#fff6dc; color:#241a12; border:2px solid #d9b45a; border-radius:14px; padding:16px 18px; margin:0 0 16px; font-size:15px; line-height:1.5; white-space:pre-line}
   .updates .uh{font-weight:700; font-size:16px; margin-bottom:6px; white-space:normal}
   .yn{display:flex; gap:10px}
   .yn label{flex:1}
@@ -132,7 +134,15 @@ const $ = (s,r=document)=>r.querySelector(s);
 const app = $("#app");
 
 // Shows and roles come from season.json via /api/public (DATA.season).
-function season(){ return (DATA && DATA.season) || { productions:[], any_role:"Open to any role" }; }
+// Only the shows casting right now (casting_now) are offered here.
+function season(){
+  const sz = (DATA && DATA.season) || { productions:[], any_role:"Open to any role" };
+  const now = sz.productions.filter(p=>p.casting_now);
+  return now.length ? { ...sz, productions: now } : sz;
+}
+function aboutHtml(){
+  return season().productions.filter(p=>p.about).map(p=>`<div class="card about"><div class="lead">About the show</div>${esc(p.about)}</div>`).join("");
+}
 function roleOptionsHtml(){
   const sz = season();
   let html = "";
@@ -160,9 +170,10 @@ function questionsHtml(){
 }
 function updatesHtml(){
   const u = DATA && DATA.event && DATA.event.updates;
-  return u ? `<div class="updates"><div class="uh">📣 Audition updates</div>${esc(u)}</div>` : "";
+  return u ? `<div class="updates"><div class="uh">🎭 What to prepare</div>${esc(u)}</div>` : "";
 }
 function showChecksHtml(){
+  if(season().productions.length===1) return `<input type="checkbox" name="shows" value="${esc(season().productions[0].name)}" checked hidden>`; // one show: nothing to choose
   return season().productions.map(p=>`<label class="chk"><input type="checkbox" name="shows" value="${esc(p.name)}"> <span><b>${esc(p.name)}</b>${p.when?` <span class="when">· ${esc(p.when)}</span>`:""}</span></label>`).join("");
 }
 // Character checkboxes for every production that is ticked. Keeps earlier ticks.
@@ -175,8 +186,8 @@ function renderRoles(keep){
   const cb = v=>`<input type="checkbox" name="roles" value="${esc(v)}" ${keep.includes(v)?"checked":""}>`;
   let h = (sz.productions.length && !prods.length) ? `<div class="rhint">Tick a production above to see its characters.</div>` : "";
   for(const p of prods){
-    h += `<div class="rgh">${esc(p.name)}</div><div class="rgrid">` +
-      p.roles.map(r=>`<label class="chk">${cb(r+" — "+p.short)} <span>${esc(r)}</span></label>`).join("") + `</div>`;
+    h += `<div class="rgh">${esc(p.name)}</div>${Object.keys(p.role_info||{}).length?`<div class="rhint">Ages are how the character reads on stage, not a rule about your own age.</div>`:""}<div class="rgrid">` +
+      p.roles.map(r=>`<label class="chk">${cb(r+" — "+p.short)} <span>${p.role_info&&p.role_info[r]?`<b>${esc(r)}</b><small>${esc(p.role_info[r])}</small>`:esc(r)}</span></label>`).join("") + `</div>`;
   }
   h += `<div class="rgh">Or</div><label class="chk">${cb(sz.any_role)} <span>${esc(sz.any_role)}</span></label>`;
   box.innerHTML = h;
@@ -241,6 +252,7 @@ function renderForm(){
     return;
   }
   app.innerHTML = `
+    ${aboutHtml()}
     ${updatesHtml()}
     <div class="card">
       <div class="lead">Sign up for an audition</div>
@@ -268,8 +280,8 @@ function renderForm(){
             <input name="phone" type="tel" autocomplete="tel" maxlength="40" inputmode="tel"></label>
         </div>
         <div class="contact-hint">Add at least one — email or phone — so we can reach you.</div>
-        <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which production(s) are you auditioning for? <span class="req" style="color:var(--wine)">*</span> <span class="opt">— tick all that apply</span></span>
-          ${showChecksHtml()}</div>
+        ${season().productions.length===1 ? showChecksHtml() : `<div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which production(s) are you auditioning for? <span class="req" style="color:var(--wine)">*</span> <span class="opt">— tick all that apply</span></span>
+${showChecksHtml()}</div>`}
         <div class="field"><span class="lab" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px">Which character(s) would you like to read for? <span class="req" style="color:var(--wine)">*</span> <span class="opt">— tick all that apply</span></span>
           <div id="rolebox"></div></div>
         ${questionsHtml()}
@@ -367,7 +379,7 @@ function waitTicket(body){
       <div class="big">${esc(body.name)}</div>
       ${body.shows&&body.shows.length?`<div style="margin-top:6px;color:var(--ink-soft)">${body.shows.map(esc).join(" · ")}</div>`:""}
       ${body.roles&&body.roles.length?`<div><span class="role">Reading for: ${body.roles.map(esc).join(" · ")}</span></div>`:""}
-      <div class="lead-hint" style="margin:16px 0 0">All audition times are currently taken, but we'll do our best to see you. We'll contact you ${body.email?"by email":"by phone"} if we can fit you in.</div>
+      <div class="lead-hint" style="margin:16px 0 0">We'll do our best to see you. We'll contact you ${body.email?"by email":"by phone"} if we can fit you in.</div>
       <button class="btn btn-ghost" id="again" style="margin-top:16px">Sign someone else up</button>
     </div>`;
   $("#again").addEventListener("click",()=>{ load().then(renderForm); });
